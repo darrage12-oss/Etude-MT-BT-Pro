@@ -215,6 +215,22 @@ Les blocs fonctionnels de la barre latérale (Retour/Avancé, sélection d'affai
 10. **Icônes SRM & Dark Mode** — icônes = **logo officiel SRM-TTA sur fond blanc**
     (swoosh tricolore + SRM + TTA + libellés), rééchantillonné LANCZOS + accentuation
     (512/192/180/48/32/16 + `favicon.ico` multi-tailles + `logo-srm-1024.png`).
+    **Refonte sombre intégrale** : palette uniforme sur toute l'interface — fond
+    sombre profond (#0d1520 page, #0e1826 bandeau, sidebar dégradé #0f1a29→#0b1420),
+    textes blancs / gris très clair, éléments interactifs distincts (or = actions
+    principales, vert/rouge/bleu = états, pastilles sombres à point coloré).
+    Changements purement visuels : menus, modules et formulaires inchangés.
+    **Référence visuelle = modèle « Conception générée par Claude-opus-5-low » (100%)** :
+    sidebar #0a0f16, navigation active bleu vif #2563eb, topbar navy #284265 avec
+    boutons uniformes #1a222c, badge Local blanc, bandeau KPI #1c3243, contenu
+    #151b24, panneaux #1a222c, champs #0f1620 (bordure #33425a), en-têtes de
+    table #1c2633, lignes #1a2a42, chip sélectionné #2563eb, boutons Retour
+    #11171f / Avancé #35507c, labels blancs gras. Aucun changement de structure
+    ni de fonctionnement — habillage visuel seul.
+    **Contrastes WCAG (lisibilité parfaite)** : surfaces claires résiduelles ramenées
+    à la palette sombre, textes sombres résiduels éclaircis, texte blanc sur accents
+    vifs (vert/bleu) obtenu par fonds approfondis de même teinte, boutons or à texte
+    sombre #1f2a3a. Ratios ≥ 4,5:1 sur toutes les vues. Design général inchangé.
     Dark Mode **par défaut**
     (`data-dark="1"`, réglage `srm_dark_v1`, `off` = rendu clair navy-btp) : structure
     navy-btp partagée, variables sombres, champs de saisie parfaitement délimités
