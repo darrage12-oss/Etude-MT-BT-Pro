@@ -6097,3 +6097,104 @@ html[data-theme="navy-btp"][data-dark="1"] .acc-eval-frame.acc-eval-frame input:
 html[data-theme="navy-btp"][data-dark="1"] [style*="color:var(--mk-accent"] { color: #74b0ee !important; }
 html[data-theme="navy-btp"][data-dark="1"] [style*="color:#2563eb"] { color: #74b0ee !important; }
 html[data-theme="navy-btp"][data-dark="1"] [style*="color:#3b82f6"] { color: #74b0ee !important; }
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   ANTI-BLANC — suppression de TOUS les fonds blancs de l'interface → gris foncé
+   uniforme (palette du modèle : #1a222c / #202b38 / #0f1620).
+   Concerne : champs N° Demande/Ouvrage, barres « Réseaux sélectionnés » et
+   « Carnets », barre « Flux guidé », pastille d'état, boutons auto, badge Local,
+   tableaux hors papier. Les PAPIERS (PV / impression / aperçus .paper) restent
+   blancs — garde-fous réaffirmés en fin de couche.
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+/* 1. Bandeaux d'en-tête de l'espace évaluation (N° Demande, Ouvrage) */
+html[data-theme="navy-btp"][data-dark="1"] .acc-eval-meta-row,
+html[data-theme="navy-btp"][data-dark="1"] .acc-eval-meta-val {
+  background: #1a222c !important; background-image: none !important;
+  color: #f2f7fc !important; border-color: #33425a !important;
+}
+html[data-theme="navy-btp"][data-dark="1"] .acc-eval-meta-row input,
+html[data-theme="navy-btp"][data-dark="1"] .acc-eval-meta-val input,
+html[data-theme="navy-btp"][data-dark="1"] .acc-eval-meta-row select,
+html[data-theme="navy-btp"][data-dark="1"] .acc-eval-meta-val select,
+html[data-theme="navy-btp"][data-dark="1"] .acc-eval-meta-row textarea {
+  background: #0f1620 !important; color: #f2f7fc !important; border-color: #33425a !important;
+}
+
+/* 2. Barres « Réseaux sélectionnés (Étape 1) » et « Carnets » */
+html[data-theme="navy-btp"][data-dark="1"] .ev-step1-link-bar,
+html[data-theme="navy-btp"][data-dark="1"] .ev-carnets-bar {
+  background: #1a222c !important; background-image: none !important;
+  color: #f2f7fc !important; border: 1px solid #2a3542 !important;
+}
+html[data-theme="navy-btp"][data-dark="1"] .ev-step1-link-bar *,
+html[data-theme="navy-btp"][data-dark="1"] .ev-carnets-bar * { border-color: #33425a; }
+
+/* 3. Barre « Flux guidé » + pastilles d'état (Verrouillé / Ouvert / Figé) */
+html[data-theme="navy-btp"][data-dark="1"] .ev-guided-bar {
+  background: #202b38 !important; background-image: none !important; color: #c9d8ec !important;
+}
+html[data-theme="navy-btp"][data-dark="1"] .ev-work-state-pill,
+html[data-theme="navy-btp"][data-dark="1"] .ev-work-state-pill.db-open,
+html[data-theme="navy-btp"][data-dark="1"] .ev-work-state-pill.db-fixed {
+  background: #202b38 !important; background-image: none !important;
+  color: #c9d8ec !important; border: 1.5px solid #4a5a70 !important;
+}
+
+/* 4. Boutons auto (dégradé clair) → gris foncé */
+html[data-theme="navy-btp"][data-dark="1"] .ev-btn-autoconn {
+  background: #1a222c !important; background-image: none !important;
+  color: #f2f7fc !important; border: 1.5px solid #33425a !important;
+}
+html[data-theme="navy-btp"][data-dark="1"] .ev-btn-autoconn:hover { background: #202b38 !important; }
+
+/* 5. Badge « Local (EMQX…) » → gris foncé (uniformité demandée) */
+html[data-theme="navy-btp"][data-dark="1"] .mu-sync-pill.mu-local,
+html[data-theme="navy-btp"][data-dark="1"] #syncPill {
+  background: #202b38 !important; background-image: none !important;
+  color: #c9d8ec !important; border: 1.5px solid #33425a !important;
+}
+
+/* 6. Tableaux UI hors papier (wrappers blancs résiduels) */
+html[data-theme="navy-btp"][data-dark="1"] .tw { background: #1a222c !important; background-image: none !important; }
+html[data-theme="navy-btp"][data-dark="1"] table th { background: #1c2633 !important; color: #c9d8ec !important; }
+html[data-theme="navy-btp"][data-dark="1"] table td { background: #1a2a42 !important; color: #f2f7fc !important; }
+
+/* 7. Filet de sécurité : tout fond blanc résiduel inline → gris foncé */
+html[data-theme="navy-btp"][data-dark="1"] [style*="background:#fff;"],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background:#fff "],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background:#fff!important"],
+html[data-theme="navy-btp"][data-dark="1"] [style$="background:#fff"],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background:#ffffff;"],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background:#ffffff "],
+html[data-theme="navy-btp"][data-dark="1"] [style$="background:#ffffff"],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background-color:#fff;"],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background-color:#ffffff;"],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background-color:#fff "],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background-color:#ffffff "],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background: #fff;"],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background: #fff "],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background: #ffffff;"],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background: #ffffff "],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background:#f8fafc;"],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background:#f1f5f9;"],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background: #f8fafc;"],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background: #f1f5f9;"],
+html[data-theme="navy-btp"][data-dark="1"] [style$="background:#f8fafc"],
+html[data-theme="navy-btp"][data-dark="1"] [style$="background:#f1f5f9"],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background-color:#f8fafc;"],
+html[data-theme="navy-btp"][data-dark="1"] [style*="background-color:#f1f5f9;"] { background-color: #1a222c !important; }
+
+/* 8. Garde-fous PAPIERS : ils restent blancs (PV / impression / aperçus) */
+html[data-theme="navy-btp"][data-dark="1"] .paper, html[data-theme="navy-btp"][data-dark="1"] .paper *,
+html[data-theme="navy-btp"][data-dark="1"] .paper .tw, html[data-theme="navy-btp"][data-dark="1"] .paper table th, html[data-theme="navy-btp"][data-dark="1"] .paper table td { background: #fff !important; color: #111 !important; }
+html[data-theme="navy-btp"][data-dark="1"] .report-preview-wrap, html[data-theme="navy-btp"][data-dark="1"] .report-preview-wrap *:not(button):not(select):not(input) { background-color: #fff !important; color: #111 !important; }
+html[data-theme="navy-btp"][data-dark="1"] .pv-sheet, html[data-theme="navy-btp"][data-dark="1"] .fs-sig-table, html[data-theme="navy-btp"][data-dark="1"] .sig-box-table, html[data-theme="navy-btp"][data-dark="1"] .carnet-matrix-table { background: #fff !important; color: #111 !important; }
+html[data-theme="navy-btp"][data-dark="1"] .mu-sync-pill.mu-local:hover { background: #2a3542 !important; }
+
+/* ── ANTI-BLANC v2 : badge #syncPill (spécificité maximale, position finale) ── */
+html[data-theme="navy-btp"][data-dark="1"] #syncPill#syncPill.mu-sync-pill.mu-local {
+  background: #202b38 !important; background-image: none !important;
+  color: #c9d8ec !important; border: 1.5px solid #33425a !important;
+}
+html[data-theme="navy-btp"][data-dark="1"] #syncPill#syncPill.mu-sync-pill.mu-local:hover { background: #2a3542 !important; }

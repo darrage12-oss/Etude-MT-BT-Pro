@@ -5,8 +5,6 @@ Application web professionnelle de **gestion d'affaires, études et chiffrage de
 **SRM Tanger-Tétouan-Al Hoceima · Direction Provinciale d'Ouezzane**
 Préparateur de l'application : **A. DARRAGE**
 
-![Aperçu](docs/screenshot.png)
-
 ---
 
 ## Fonctionnalités
@@ -77,8 +75,11 @@ Préparateur de l'application : **A. DARRAGE**
 ## Structure du projet
 
 ```
-etherapps-lignes-mt-bt/
+etudes-lignes-mt-bt/
 ├── index.html                  ← point d'entrée (structure de l'interface)
+├── manifest.webmanifest        ← PWA (installation, couleurs du thème)
+├── favicon.ico + assets/img/   ← icônes & logo officiel SRM-TTA
+├── Creer_Raccourci_Bureau.bat  ← raccourci Bureau (Windows)
 ├── assets/
 │   ├── css/
 │   │   └── main.css            ← styles complets (thèmes, layout, impression A4)
@@ -96,8 +97,6 @@ etherapps-lignes-mt-bt/
 │   │       ├── jspdf.umd.min.js      (jsPDF — génération PDF)
 │   │       ├── pdf.min.js            (PDF.js — import de bordereaux)
 │   │       └── pdf.worker.min.js     (worker PDF.js)
-├── docs/
-│   └── screenshot.png          ← aperçu de l'application
 └── README.md
 ```
 
@@ -235,6 +234,17 @@ Les blocs fonctionnels de la barre latérale (Retour/Avancé, sélection d'affai
     (`data-dark="1"`, réglage `srm_dark_v1`, `off` = rendu clair navy-btp) : structure
     navy-btp partagée, variables sombres, champs de saisie parfaitement délimités
     (bordure 1.5 px, focus bleu lumineux), contraste élevé, papiers blancs intacts.
+
+## Fond « gris foncé uniforme » (20/12/2026)
+
+- **Règle** : plus aucun fond blanc dans l'UI (barres d'étape « Réseaux sélectionnés » /
+  « Carnets », champs, badge « Local », boutons auto-connexion, wrappers de tableaux,
+  filets) — tous remplacés par les gris foncés de la palette modèle
+  (#1a222c / #202b38 / #0f1620), aspect uniforme.
+- **Dérogations volontaires** (ne pas « corriger ») : les **pastilles or** (`MT`, `BT`,
+  `Total TTC` = accents de design) et le **logo officiel** (image bitmap).
+- **Garde-fous** : papiers PV / aperçus d'impression / carnets imprimés / filigranes
+  restent **blancs** (contre-pieds explicitement réaffirmés en fin de couche CSS).
 
 ## Notes
 
