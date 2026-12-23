@@ -345,9 +345,28 @@ function loadStorage() {
     if (raw) {
       const data = JSON.parse(raw);
       if (Array.isArray(data) && data.length) {
-        plist = data;
-        sortPlistByOrder();
-        return;
+        /* ★ Assainissement au démarrage : toute entrée incohérente est réparée
+           ou mise en quarantaine — les données ne peuvent plus bloquer l'application. */
+        const res = sanitizePlist(data);
+        if (res.rejetees.length) {
+          quarantineEntries(res.rejetees, 'démarrage : entrées incohérentes');
+          const detail = detailRaisons(res.raisons, 2);
+          console.warn('[SRM-TTA] ' + res.rejetees.length + ' entrée(s) incohérente(s) mise(s) en quarantaine (srm_plist_quarantine_v1). Détail : ' + detail);
+          setTimeout(() => { try { toast('⚠️ ' + res.rejetees.length + ' entrée(s) illisible(s) mise(s) en quarantaine — détail : ' + detail + '. Les autres affaires sont intactes.'); } catch (e) {} }, 1500);
+        }
+        if (res.list.length) {
+          plist = res.list;
+          sortPlistByOrder();
+          try { console.log('[PERSIST] load : ' + plist.length + ' affaire(s) chargée(s) depuis le stockage local'); } catch (e) {}
+          try { if (res.rejetees.length || JSON.stringify(data) !== JSON.stringify(res.list)) saveStorage(); } catch (e) {}
+          return;
+        }
+        /* toutes les entrées étaient invalides → quarantaine complète, puis exemple
+           en MÉMOIRE uniquement : le stockage d'origine n'est JAMAIS écrasé. */
+        quarantineEntries(data, 'démarrage : intégralité invalide');
+        window.SRM_STORAGE_LOCKED = true;
+        try { console.error('[PERSIST] toutes les entrées sont illisibles — stockage local PROTÉGÉ (aucun écrasement). Détail : ' + detailRaisons(res.raisons, 3)); } catch (e) {}
+        setTimeout(() => { try { toast('⚠️ Toutes les entrées sont illisibles (' + detailRaisons(res.raisons, 1) + '). Vos données d\'origine sont CONSERVÉES telles quelles — rien n\'a été effacé. Détail complet en console (F12).'); } catch (e) {} }, 1500);
       }
     }
   } catch (e) {
@@ -355,20 +374,37 @@ function loadStorage() {
   }
   // ★ Restauration IndexedDB en attente : ne PAS créer ni écraser la base locale
   // avec des données d'exemple — la sauvegarde interne va la réécrire (rechargement auto).
-  if (window.SRM_RESTORE_PENDING) { plist = []; return; }
-  const ex = exampleP();
-  plist = [{ id: ex.id, name: ex.name, upd: ex.upd, data: ex }];
-  saveStorage();
-  // Actualiser automatiquement toutes les affaires au démarrage pour séparer les longueurs aérien / souterrain
+  if (window.SRM_RESTORE_PENDING) { plist = []; try { console.log('[PERSIST] load : stockage local absent — restauration interne en attente'); } catch (e) {} return; }
+  /* ★ Application VIERGE (demande explicite) : aucune affaire d'exemple n'est créée.
+     Premier lancement = liste vide — créer une affaire ou importer un JSON. */
+  try { console.log('[PERSIST] load : aucune donnée locale — démarrage VIERGE (0 affaire)'); } catch (e) {}
+  plist = [];
+}
+
+function updPersistStatus() {
   try {
-    actualiserToutesLesAffaires(false);
-  } catch(e) {}
+    const el = document.getElementById('persistStat');
+    if (!el) return;
+    let n = 0;
+    try { n = Array.isArray(plist) ? plist.length : 0; } catch (e) {}
+    let ts = 0;
+    try { ts = +(localStorage.getItem('srm_last_save_v1') || 0) || window.__lastPersistAt || 0; } catch (e) { ts = window.__lastPersistAt || 0; }
+    const quand = ts ? new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '—';
+    el.textContent = '💾 ' + n + ' aff. · ' + quand;
+    el.title = 'Persistance : ' + n + ' affaire(s) enregistrée(s) — dernière sauvegarde ' + quand + ' (détails en console : [PERSIST])';
+  } catch (e) {}
 }
 
 function saveStorage() {
+  if (window.SRM_SUPPRESS_SAVE) return; /* « Supprimer tout » en cours : aucune réécriture */
+  if (window.SRM_STORAGE_LOCKED) { try { console.warn('[PERSIST] save ignoré : stockage PROTÉGÉ (données d\'origine illisibles mais conservées — importez un JSON valide ou utilisez « Supprimer tout » pour repartir).'); } catch (e) {} return; }
   try {
     sortPlistByOrder();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(plist));
+    window.__lastPersistAt = Date.now();
+    try { localStorage.setItem('srm_last_save_v1', String(window.__lastPersistAt)); } catch (e0) {}
+    try { console.log('[PERSIST] save : ' + plist.length + ' affaire(s), ' + Math.round(JSON.stringify(plist).length / 1024) + ' Ko — ' + new Date().toLocaleTimeString('fr-FR')); } catch (e0) {}
+    updPersistStatus();
     if (window.MU && MU.markDirty) MU.markDirty();
     setStat('Enregistré localement à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
     // ★ Persistance : miroir IndexedDB de toutes les données
@@ -376,11 +412,46 @@ function saveStorage() {
   } catch (e) {
     // ★ Filet de sécurité : quota localStorage plein → les données vivantes sont
     // malgré tout sauvegardées dans IndexedDB (espace bien plus grand) + alerte.
-    console.error('Erreur enregistrement localStorage', e);
+    console.error('[PERSIST] save ÉCHEC localStorage : ' + ((e && e.message) || e));
     setStat('⚠️ Stockage local plein — sauvegarde interne (IndexedDB) prise en relais');
     try { if (window.SRMStore) SRMStore.mirrorNow('secours quota'); } catch (e2) {}
     try { toast('⚠️ Stockage local plein : vos données sont sauvegardées dans la base interne (IndexedDB). Pensez à « Exporter JSON ».'); } catch (e2) {}
+    updPersistStatus();
   }
+}
+
+/* ★ Écriture persistante IMMÉDIATE et VÉRIFIÉE (relecture avant tout message de
+   succès) : localStorage + IndexedDB. Un import ne doit JAMAIS réussir uniquement
+   en mémoire (RAM). Renvoie { ok, local, idb, erreur }. */
+async function persistPlistVerified(reason) {
+  const snapshot = JSON.stringify(plist);
+  let local = false, erreur = '';
+  try {
+    localStorage.setItem(STORAGE_KEY, snapshot);
+    const relu = localStorage.getItem(STORAGE_KEY);
+    if (relu === snapshot) {
+      local = true;
+      window.__lastPersistAt = Date.now();
+      try { localStorage.setItem('srm_last_save_v1', String(window.__lastPersistAt)); } catch (e0) {}
+      try { console.log('[PERSIST] save (' + reason + ') : ' + plist.length + ' affaire(s), ' + Math.round(snapshot.length / 1024) + ' Ko — localStorage vérifié ✓'); } catch (e0) {}
+    } else {
+      erreur = 'relecture localStorage différente après écriture';
+      console.error('[PERSIST] save (' + reason + ') : ' + erreur);
+    }
+  } catch (e) {
+    erreur = (e && e.message) || String(e);
+    console.error('[PERSIST] save (' + reason + ') ÉCHEC localStorage : ' + erreur);
+  }
+  let idb = false;
+  try {
+    if (window.SRMStore && SRMStore.mirrorNowVerified) {
+      const r = await window.SRMStore.mirrorNowVerified(reason);
+      idb = !!(r && r.ok);
+      if (!idb && r && r.erreur) erreur = erreur || r.erreur;
+    }
+  } catch (e) { erreur = erreur || ((e && e.message) || String(e)); }
+  try { updPersistStatus(); } catch (e) {}
+  return { ok: local || idb, local: local, idb: idb, erreur: erreur };
 }
 
 /* ===== Nettoyage des données locales — VERSION NON DESTRUCTIVE ===== */
@@ -2410,6 +2481,636 @@ function delP() {
   toast('Dossier supprimé');
 }
 
+/* ===== ASSAINISSEMENT DES DONNÉES (import JSON + démarrage) =====
+   Objectif : aucune donnée incohérente ne peut bloquer l'application.
+   - Validation stricte du format, nettoyage profond (anti-pollusion de prototype).
+   - Structures critiques garanties (info, doc, bord, prest) SANS perdre les clés
+     métier inconnues.
+   - Entrées irrécupérables → quarantaine (srm_plist_quarantine_v1), jamais perdues. */
+/* ★ CONSTANTES MÉTIER HISSÉES ICI (avant le démarrage) : le rendu de démarrage peut
+   les utiliser avec des données réelles (évaluation tronçons, piquetage). Les déclarer
+   après le boot provoquait « Cannot access … before initialization » (TDZ) →
+   affaires valides mises en quarantaine à tort. Déplacées à l'identique, ordre préservé. */
+const EVAL_TABS_DEF = [
+  { key: 'mt',      label: 'Réseau Moyenne Tension', defaultSec: 'MT_IS', isAerial: true,  isSout: false, isPoste: false, hasIso: true },
+  { key: 'bt',      label: 'Réseau Basse Tension',   defaultSec: 'BT',    isAerial: true,  isSout: false, isPoste: false, hasIso: false },
+  { key: 'pt',      label: 'Poste MT / BT',          defaultSec: 'PT',    isAerial: false, isSout: false, isPoste: true,  hasIso: true },
+  { key: 'ep',      label: 'Réseau Eclairage Public',defaultSec: 'BT',    isAerial: true,  isSout: false, isPoste: false, hasIso: false },
+  { key: 'sout_bt', label: 'Réseau souterrain BT',   defaultSec: 'BT',    isAerial: false, isSout: true,  isPoste: false, hasIso: false },
+  { key: 'sout_mt', label: 'Réseau souterrain MT',   defaultSec: 'MT_IS', isAerial: false, isSout: true,  isPoste: false, hasIso: true }
+];
+
+const EVAL_SLOT_KEYS = [
+  'sup1', 'sup2', 'arm1', 'arm2', 'cab1', 'cab2', 'acc1', 'acc2', 'conn1', 'conn2',
+  'aut1', 'aut2', 'aut3', 'aut4', 'aut5', 'aut6', 'aut7', 'aut8', 'aut9', 'aut10'
+];
+
+const PIQ_POLE_MASSIFS = {
+  '02-02-01': 0.49, '02-02-02': 0.49, '02-02-03': 0.80, '02-02-04': 1.33,
+  '02-02-06': 0.52, '02-02-07': 0.52, '02-02-08': 0.86, '02-02-09': 1.42,
+  '02-02-11': 0.60, '02-02-12': 0.60, '02-02-13': 0.87, '02-02-14': 2.01,
+  '02-02-15': 0.89, '02-02-16': 0.89, '02-02-17': 2.11,
+  '02-02-19': 0.93, '02-02-20': 0.93, '02-02-21': 2.21,
+  '02-02-22': 0.58, '02-02-23': 0.83, '02-02-24': 1.42, '02-02-25': 2.16, '02-02-26': 3.57,
+  '02-02-27': 2.31, '02-02-29': 3.83,
+  '02-02-30': 2.41, '02-02-32': 3.99,
+  '02-02-33': 2.51, '02-02-35': 4.18
+};
+
+const PIQ_PYLONES = [{"id":"PYL:AB_I","label":"Pylône type AB 1","t":0.477,"m3":3.108,"galva":477,"eff":545},{"id":"PYL:AB_II","label":"Pylône type AB 2","t":0.549,"m3":3.384,"galva":549,"eff":974},{"id":"PYL:AB_III","label":"Pylône type AB 3","t":0.634,"m3":4.94,"galva":634,"eff":1510},{"id":"PYL:AB_IV","label":"Pylône type AB 4","t":0.915,"m3":5.176,"galva":915,"eff":2228},{"id":"PYL:AB_V","label":"Pylône type AB 5","t":1.04,"m3":6.821,"galva":1040,"eff":3016},{"id":"PYL:AB_VI","label":"Pylône type AB 6","t":0.943,"m3":10.656,"galva":943,"eff":3344},{"id":"PYL:AB_VII","label":"Pylône type AB 7","t":1.212,"m3":11.353,"galva":1212,"eff":5245},{"id":"PYL:AB_VIII","label":"Pylône type AB 8","t":1.621,"m3":14.692,"galva":1621,"eff":5537},{"id":"PYL:AC_I","label":"Pylône type AC 1","t":0.52,"m3":3.384,"galva":520,"eff":545},{"id":"PYL:AC_II","label":"Pylône type AC 2","t":0.6,"m3":3.672,"galva":600,"eff":974},{"id":"PYL:AC_III","label":"Pylône type AC 3","t":0.691,"m3":5.287,"galva":691,"eff":1466},{"id":"PYL:AC_IV","label":"Pylône type AC 4","t":1.018,"m3":5.665,"galva":1018,"eff":2228},{"id":"PYL:AC_V","label":"Pylône type AC 5","t":1.146,"m3":7.164,"galva":1146,"eff":3016},{"id":"PYL:AC_VI","label":"Pylône type AC 6","t":1.035,"m3":10.94,"galva":1035,"eff":3344},{"id":"PYL:AC_VII","label":"Pylône type AC 7","t":1.33,"m3":11.858,"galva":1330,"eff":4245},{"id":"PYL:AC_VIII","label":"Pylône type AC 8","t":1.788,"m3":17.058,"galva":1788,"eff":5537},{"id":"PYL:AD_I","label":"Pylône type AD 1","t":0.549,"m3":3.672,"galva":549,"eff":545},{"id":"PYL:AD_II","label":"Pylône type AD 2","t":0.632,"m3":3.972,"galva":632,"eff":953},{"id":"PYL:AD_III","label":"Pylône type AD 3","t":0.733,"m3":5.645,"galva":733,"eff":1400},{"id":"PYL:AD_IV","label":"Pylône type AD 4","t":1.076,"m3":6.177,"galva":1076,"eff":2228},{"id":"PYL:AD_V","label":"Pylône type AD 5","t":1.224,"m3":7.966,"galva":1224,"eff":3016},{"id":"PYL:AD_VI","label":"Pylône type AD 6","t":1.133,"m3":11.233,"galva":1133,"eff":3344},{"id":"PYL:AD_VII","label":"Pylône type AD 7","t":1.465,"m3":12.815,"galva":1465,"eff":4245},{"id":"PYL:AD_VIII","label":"Pylône type AD 8","t":1.971,"m3":18.312,"galva":1971,"eff":5537},{"id":"PYL:AE_I","label":"Pylône type AE 1","t":0.584,"m3":3.972,"galva":584,"eff":530},{"id":"PYL:AE_II","label":"Pylône type AE 2","t":0.676,"m3":4.283,"galva":676,"eff":907},{"id":"PYL:AE_III","label":"Pylône type AE 3","t":0.733,"m3":6.016,"galva":733,"eff":1400},{"id":"PYL:AE_IV","label":"Pylône type AE 4","t":1.157,"m3":6.71,"galva":1157,"eff":2228},{"id":"PYL:AE_V","label":"Pylône type AE 5","t":1.317,"m3":8.572,"galva":1317,"eff":3016},{"id":"PYL:AE_VI","label":"Pylône type AE 6","t":1.258,"m3":11.947,"galva":1258,"eff":3344},{"id":"PYL:AE_VII","label":"Pylône type AE 7","t":1.639,"m3":14.692,"galva":1639,"eff":4245},{"id":"PYL:AE_VIII","label":"Pylône type AE 8","t":2.22,"m3":19.612,"galva":2220,"eff":5537},{"id":"PYL:AFG_I","label":"Pylône type AFG 1","t":0.671,"m3":4.83,"galva":671,"eff":545},{"id":"PYL:AFG_II","label":"Pylône type AFG 2","t":0.772,"m3":4.83,"galva":772,"eff":974},{"id":"PYL:AFG_III","label":"Pylône type AFG 3","t":0.954,"m3":5.571,"galva":954,"eff":1449},{"id":"PYL:AFG_IV","label":"Pylône type AFG 4","t":1.328,"m3":6.641,"galva":1328,"eff":2228},{"id":"PYL:AFG_V","label":"Pylône type AFG 5","t":1.633,"m3":8.475,"galva":1633,"eff":3016},{"id":"PYL:AFG_VI","label":"Pylône type AFG 6","t":1.403,"m3":12.927,"galva":1403,"eff":3344},{"id":"PYL:AFG_VII","label":"Pylône type AFG 7","t":1.86,"m3":14.968,"galva":1860,"eff":4245},{"id":"PYL:AFG_VIII","label":"Pylône type AFG 8","t":2.593,"m3":18.51,"galva":2593,"eff":5537},{"id":"PYL:AFH_I","label":"Pylône type AFH 1","t":0.716,"m3":5.194,"galva":716,"eff":545},{"id":"PYL:AFH_II","label":"Pylône type AFH 2","t":0.824,"m3":5.194,"galva":824,"eff":974},{"id":"PYL:AFH_III","label":"Pylône type AFH 3","t":1.027,"m3":5.962,"galva":1027,"eff":1449},{"id":"PYL:AFH_IV","label":"Pylône type AFH 4","t":1.421,"m3":7.21,"galva":1421,"eff":2228},{"id":"PYL:AFH_V","label":"Pylône type AFH 5","t":1.767,"m3":8.832,"galva":1767,"eff":3016},{"id":"PYL:AFH_VI","label":"Pylône type AFH 6","t":1.523,"m3":13.302,"galva":1523,"eff":3344},{"id":"PYL:AFH_VII","label":"Pylône type AFH 7","t":2.032,"m3":15.892,"galva":2032,"eff":4245},{"id":"PYL:AFH_VIII","label":"Pylône type AFH 8","t":2.846,"m3":21.34,"galva":2846,"eff":5537},{"id":"PYL:AFK_I","label":"Pylône type AFK 1","t":0.759,"m3":5.962,"galva":759,"eff":545},{"id":"PYL:AFK_II","label":"Pylône type AFK 2","t":0.875,"m3":5.962,"galva":875,"eff":974},{"id":"PYL:AFK_III","label":"Pylône type AFK 3","t":1.1,"m3":6.366,"galva":1100,"eff":1449},{"id":"PYL:AFK_IV","label":"Pylône type AFK 4","t":1.517,"m3":7.776,"galva":1517,"eff":2228},{"id":"PYL:AFK_V","label":"Pylône type AFK 5","t":1.904,"m3":9.788,"galva":1904,"eff":3016},{"id":"PYL:AFK_VI","label":"Pylône type AFK 6","t":1.628,"m3":14.1,"galva":1628,"eff":3344},{"id":"PYL:AFK_VII","label":"Pylône type AFK 7","t":2.183,"m3":16.692,"galva":2183,"eff":4245},{"id":"PYL:AFK_VIII","label":"Pylône type AFK 8","t":3.069,"m3":22.835,"galva":3069,"eff":5537},{"id":"PYL:AFL_I","label":"Pylône type AFL 1","t":0.85,"m3":7.552,"galva":850,"eff":545},{"id":"PYL:AFL_II","label":"Pylône type AFL 2","t":0.987,"m3":7.552,"galva":987,"eff":974},{"id":"PYL:AFL_III","label":"Pylône type AFL 3","t":1.306,"m3":7.552,"galva":1306,"eff":1449},{"id":"PYL:AFL_IV","label":"Pylône type AFL 4","t":1.823,"m3":8.56,"galva":1823,"eff":2228},{"id":"PYL:AFL_V","label":"Pylône type AFL 5","t":2.394,"m3":10.158,"galva":2394,"eff":3016},{"id":"PYL:AFL_VI","label":"Pylône type AFL 6","t":1.946,"m3":16.777,"galva":1946,"eff":3344},{"id":"PYL:AFL_VII","label":"Pylône type AFL 7","t":2.689,"m3":19.071,"galva":2689,"eff":4245},{"id":"PYL:AFL_VIII","label":"Pylône type AFL 8","t":3.883,"m3":20.975,"galva":3883,"eff":5537},{"id":"PYL:AFM_I","label":"Pylône type AFM 1","t":0.96,"m3":8.031,"galva":960,"eff":545},{"id":"PYL:AFM_II","label":"Pylône type AFM 2","t":1.113,"m3":8.031,"galva":1113,"eff":974},{"id":"PYL:AFM_III","label":"Pylône type AFM 3","t":1.486,"m3":8.526,"galva":1486,"eff":1449},{"id":"PYL:AFM_IV","label":"Pylône type AFM 4","t":2.051,"m3":9.59,"galva":2051,"eff":2228},{"id":"PYL:AFM_V","label":"Pylône type AFM 5","t":2.722,"m3":11.235,"galva":2722,"eff":3016},{"id":"PYL:AFM_VI","label":"Pylône type AFM 6","t":2.213,"m3":18.203,"galva":2213,"eff":3344},{"id":"PYL:AFM_VII","label":"Pylône type AFM 7","t":2.894,"m3":21.052,"galva":2894,"eff":4245},{"id":"PYL:AFM_VIII","label":"Pylône type AFM 8","t":4.444,"m3":24.171,"galva":4444,"eff":5537},{"id":"PYL:ANO_I","label":"Pylône type ANO 1","t":1.111,"m3":9.034,"galva":1111,"eff":466},{"id":"PYL:ANO_II","label":"Pylône type ANO 2","t":1.191,"m3":9.034,"galva":1191,"eff":805},{"id":"PYL:ANO_III","label":"Pylône type ANO 3","t":1.556,"m3":9.558,"galva":1556,"eff":1234},{"id":"PYL:ANO_IV","label":"Pylône type ANO 4","t":2.082,"m3":10.993,"galva":2082,"eff":2228},{"id":"PYL:ANO_V","label":"Pylône type ANO 5","t":2.825,"m3":12.584,"galva":2825,"eff":2951},{"id":"PYL:ANO_VI","label":"Pylône type ANO 6","t":2.327,"m3":21.23,"galva":2327,"eff":3344},{"id":"PYL:ANO_VII","label":"Pylône type ANO 7","t":3.14,"m3":24.282,"galva":3140,"eff":4245},{"id":"PYL:ANO_VIII","label":"Pylône type ANO 8","t":4.788,"m3":27.603,"galva":4788,"eff":5537},{"id":"PYL:ANP_I","label":"Pylône type ANP 1","t":1.228,"m3":10.096,"galva":1228,"eff":466},{"id":"PYL:ANP_II","label":"Pylône type ANP 2","t":1.234,"m3":10.096,"galva":1234,"eff":805},{"id":"PYL:ANP_III","label":"Pylône type ANP 3","t":1.748,"m3":10.65,"galva":1748,"eff":1234},{"id":"PYL:ANP_IV","label":"Pylône type ANP 4","t":2.321,"m3":12.498,"galva":2321,"eff":2228},{"id":"PYL:ANP_V","label":"Pylône type ANP 5","t":3.169,"m3":14.01,"galva":3169,"eff":2951},{"id":"PYL:ANP_VI","label":"Pylône type ANP 6","t":2.601,"m3":23.302,"galva":2601,"eff":3344},{"id":"PYL:ANP_VII","label":"Pylône type ANP 7","t":3.535,"m3":25.986,"galva":3535,"eff":4245},{"id":"PYL:ANP_VIII","label":"Pylône type ANP 8","t":5.363,"m3":29.407,"galva":5363,"eff":5537}];
+
+const EVAL_MT_ARM_PRESETS = [
+  // Nappes-Voûtes (NV1..NV4 — ORD 41..44) -> VBA zlar_AfterUpdate: 3x Alignement
+  { id: 'ARM:NV4',          ord: 41, grp: 'BA',  code: '08-02-05', qty: 1,   u: 'U',   isoRule: 'align3',    aliases: 'nv4 nv 4 nappe voute', label: 'Armement NV 170-125-N50-70 (NV4)' },
+  { id: 'ARM:NV3',          ord: 42, grp: 'BA',  code: '08-02-06', qty: 1,   u: 'U',   isoRule: 'align3',    aliases: 'nv3 nv 3 nappe voute', label: 'Armement NV 170-125-N60-80 (NV3)' },
+  { id: 'ARM:NV2',          ord: 43, grp: 'BA',  code: '08-02-07', qty: 1,   u: 'U',   isoRule: 'align3',    aliases: 'nv2 nv 2 nappe voute', label: 'Armement NV 170-125-N70-80-C70 (NV2)' },
+  { id: 'ARM:NV1',          ord: 44, grp: 'ALL', code: '08-02-08', qty: 1,   u: 'U',   isoRule: 'align3',    aliases: 'nv1 nv 1 nappe voute', label: 'Armement NV 225-115 (NV1)' },
+  // Armements H170 / H100 UPN (ORD 45..47) -> VBA zlar_AfterUpdate Else: 6x Ancrage
+  { id: 'ARM:H170',         ord: 45, grp: 'BA',  code: '08-02-09', qty: 1,   u: 'U',   isoRule: 'ancr6',     aliases: 'h170 upn nappe horizontale', label: 'Armement H170 UPN' },
+  { id: 'ARM:H170M',        ord: 46, grp: 'BA',  code: '08-02-10', qty: 1,   u: 'U',   isoRule: 'ancr6',     aliases: 'h170 upn moise nappe horizontale', label: 'Armement H170 UPN moisé' },
+  { id: 'ARM:H100',         ord: 47, grp: 'BA',  code: '08-02-11', qty: 1,   u: 'U',   isoRule: 'ancr6',     aliases: 'h100 upn nappe horizontale', label: 'Armement H100 UPN' },
+  // Armements NA II (NA2 — ORD 50..52) -> VBA zlar_AfterUpdate: 6x Ancrage + 1x Alignement
+  { id: 'ARM:NA2_170_BA',   ord: 51, grp: 'BA',  code: '08-02-15', qty: 117, u: 'Kg',  isoRule: 'ancr6_al1', aliases: 'na2 na 2 na ii 1.70 1,70 double ancrage', label: 'M.M.G : Armement NA II (1,70)' },
+  { id: 'ARM:NA2_170_PYL',  ord: 52, grp: 'PYL', code: '08-02-15', qty: 128, u: 'Kg',  isoRule: 'ancr6_al1', aliases: 'na2 na 2 na ii 1.70 1,70 pylone double ancrage', label: 'M.M.G : Armement NA II (1,70) Pylône' },
+  { id: 'ARM:NA2_130_BA',   ord: 50, grp: 'BA',  code: '08-02-15', qty: 91,  u: 'Kg',  isoRule: 'ancr6_al1', aliases: 'na2 na 2 na ii 1.30 1,30 double ancrage', label: 'M.M.G : Armement NA II (1,30)' },
+  // Poutres d'ancrage (2m..4m — ORD 64..73) -> VBA zlar_AfterUpdate Else: 6x Ancrage
+  { id: 'ARM:POUT_2_BA',    ord: 64, grp: 'BA',  code: '08-02-15', qty: 145, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 2m 2 m ancrage', label: "M.M.G : Poutre d'ancrage (2 m)" },
+  { id: 'ARM:POUT_2_PYL',   ord: 65, grp: 'PYL', code: '08-02-15', qty: 134, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 2m 2 m pylone ancrage', label: "M.M.G : Poutre d'ancrage (2 m) Pylône" },
+  { id: 'ARM:POUT_25_BA',   ord: 66, grp: 'BA',  code: '08-02-15', qty: 187, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 2.5m 2,5m 2.5 m 2,5 m ancrage', label: "M.M.G : Poutre d'ancrage (2,5 m)" },
+  { id: 'ARM:POUT_25_PYL',  ord: 67, grp: 'PYL', code: '08-02-15', qty: 172, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 2.5m 2,5m 2.5 m pylone ancrage', label: "M.M.G : Poutre d'ancrage (2,5 m) Pylône" },
+  { id: 'ARM:POUT_3_BA',    ord: 68, grp: 'BA',  code: '08-02-15', qty: 212, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 3m 3 m ancrage', label: "M.M.G : Poutre d'ancrage (3 m)" },
+  { id: 'ARM:POUT_3_PYL',   ord: 69, grp: 'PYL', code: '08-02-15', qty: 195, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 3m 3 m pylone ancrage', label: "M.M.G : Poutre d'ancrage (3 m) Pylône" },
+  { id: 'ARM:POUT_35_BA',   ord: 70, grp: 'BA',  code: '08-02-15', qty: 250, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 3.5m 3,5m 3.5 m ancrage', label: "M.M.G : Poutre d'ancrage (3,5 m)" },
+  { id: 'ARM:POUT_35_PYL',  ord: 71, grp: 'PYL', code: '08-02-15', qty: 237, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 3.5m 3,5m 3.5 m pylone ancrage', label: "M.M.G : Poutre d'ancrage (3,5 m) Pylône" },
+  { id: 'ARM:POUT_4_BA',    ord: 72, grp: 'BA',  code: '08-02-15', qty: 269, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 4m 4 m ancrage', label: "M.M.G : Poutre d'ancrage (4 m)" },
+  { id: 'ARM:POUT_4_PYL',   ord: 73, grp: 'PYL', code: '08-02-15', qty: 264, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 4m 4 m pylone ancrage', label: "M.M.G : Poutre d'ancrage (4 m) Pylône" },
+  // Herses d'ancrage (ORD 53, 54, 98) -> VBA zlar_AfterUpdate Else: 6x Ancrage
+  { id: 'ARM:HERSE_ANCR_170_BA',  ord: 98, grp: 'BA',  code: '08-02-15', qty: 83, u: 'Kg', isoRule: 'ancr6', aliases: 'herse ancrage 1.70 1,70', label: "M.M.G : Herse d'ancrage (1,70)" },
+  { id: 'ARM:HERSE_ANCR_130_BA',  ord: 53, grp: 'BA',  code: '08-02-15', qty: 63, u: 'Kg', isoRule: 'ancr6', aliases: 'herse ancrage 1.30 1,30', label: "M.M.G : Herse d'ancrage (1,30)" },
+  { id: 'ARM:HERSE_ANCR_130_PYL', ord: 54, grp: 'PYL', code: '08-02-15', qty: 72, u: 'Kg', isoRule: 'ancr6', aliases: 'herse ancrage 1.30 1,30 pylone', label: "M.M.G : Herse d'ancrage (1,30) Pylône" },
+  // Herses d'arrêt & dérivation (ORD 58..63) -> 3x Ancrage (ou 6x selon VBA, arrêt = 3 phases)
+  { id: 'ARM:HERSE_ARR_130_BA',   ord: 60, grp: 'BA',  code: '08-02-15', qty: 25, u: 'Kg', isoRule: 'ancr6', aliases: 'herse arret 1.30 1,30', label: "M.M.G : Herse d'arrêt (1,30)" },
+  { id: 'ARM:HERSE_ARR_130_PYL',  ord: 61, grp: 'PYL', code: '08-02-15', qty: 47, u: 'Kg', isoRule: 'ancr6', aliases: 'herse arret 1.30 1,30 pylone', label: "M.M.G : Herse d'arrêt (1,30) Pylône" },
+  { id: 'ARM:HERSE_ARR_08_BA',    ord: 58, grp: 'BA',  code: '08-02-15', qty: 16, u: 'Kg', isoRule: 'ancr6', aliases: 'herse arret 0.8 0,8', label: "M.M.G : Herse d'arrêt (0,8)" },
+  { id: 'ARM:HERSE_ARR_08_PYL',   ord: 59, grp: 'PYL', code: '08-02-15', qty: 31, u: 'Kg', isoRule: 'ancr6', aliases: 'herse arret 0.8 0,8 pylone', label: "M.M.G : Herse d'arrêt (0,8) Pylône" },
+  { id: 'ARM:HERSE_DER_130_BA',   ord: 62, grp: 'BA',  code: '08-02-15', qty: 56, u: 'Kg', isoRule: 'ancr6', aliases: 'herse derivation 1.30 1,30', label: "M.M.G : Herse dérivation (1,30)" },
+  { id: 'ARM:HERSE_DER_130_PYL',  ord: 63, grp: 'PYL', code: '08-02-15', qty: 66, u: 'Kg', isoRule: 'ancr6', aliases: 'herse derivation 1.30 1,30 pylone', label: "M.M.G : Herse dérivation (1,30) Pylône" },
+  // Drapeaux & Quinconces 3 bras métalliques (Simp = align3, Envel/Pyl = ancr6 selon VBA zlar_AfterUpdate!)
+  { id: 'ARM:DRAP_S130',    ord: 55, grp: 'BA',  code: '08-02-12', qty: 1, u: 'Jeu', isoRule: 'align3', aliases: 'drapeau drap 3 bras simple 1.30', label: 'Drap. 3-bras métal. Simp. (1,30)' },
+  { id: 'ARM:DRAP_E130',    ord: 56, grp: 'BA',  code: '08-02-13', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'drapeau drap 3 bras enveloppant 1.30', label: 'Drap. 3-bras métal. Envel. (1,30)' },
+  { id: 'ARM:DRAP_P130',    ord: 57, grp: 'PYL', code: '08-02-14', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'drapeau drap 3 bras pylone 1.30', label: 'Drap. 3-bras métal. Pylône (1,30)' },
+  { id: 'ARM:DRAP_S100',    ord: 78, grp: 'BA',  code: '08-02-12', qty: 1, u: 'Jeu', isoRule: 'align3', aliases: 'drapeau drap 3 bras simple 1.00 1m', label: 'Drap. 3-bras métal. Simp. (1,00)' },
+  { id: 'ARM:DRAP_E100',    ord: 79, grp: 'BA',  code: '08-02-13', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'drapeau drap 3 bras enveloppant 1.00 1m', label: 'Drap. 3-bras métal. Envel. (1,00)' },
+  { id: 'ARM:DRAP_P100',    ord: 80, grp: 'PYL', code: '08-02-14', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'drapeau drap 3 bras pylone 1.00 1m', label: 'Drap. 3-bras métal. Pylône (1,00)' },
+  { id: 'ARM:QCE_S130',     ord: 84, grp: 'BA',  code: '08-02-12', qty: 1, u: 'Jeu', isoRule: 'align3', aliases: 'quinconce qce 3 bras simple 1.30', label: 'Qce. 3-bras métal. Simp. (1,30)' },
+  { id: 'ARM:QCE_E130',     ord: 85, grp: 'BA',  code: '08-02-13', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras enveloppant 1.30', label: 'Qce. 3-bras métal. Envel. (1,30)' },
+  { id: 'ARM:QCE_P130',     ord: 86, grp: 'PYL', code: '08-02-14', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras pylone 1.30', label: 'Qce. 3-bras métal. Pylône (1,30)' },
+  { id: 'ARM:QCE_S100',     ord: 95, grp: 'BA',  code: '08-02-12', qty: 1, u: 'Jeu', isoRule: 'align3', aliases: 'quinconce qce 3 bras simple 1m', label: 'Qce. 3-bras métal. Simp. (1 m)' },
+  { id: 'ARM:QCE_E100',     ord: 96, grp: 'BA',  code: '08-02-13', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras enveloppant 1m', label: 'Qce. 3-bras métal. Envel. (1 m)' },
+  { id: 'ARM:QCE_P100',     ord: 97, grp: 'PYL', code: '08-02-14', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras pylone 1m', label: 'Qce. 3-bras métal. Pylône (1 m)' },
+  { id: 'ARM:QCE_S065',     ord: 81, grp: 'BA',  code: '08-02-12', qty: 1, u: 'Jeu', isoRule: 'align3', aliases: 'quinconce qce 3 bras simple 0.65', label: 'Qce. 3-bras métal. Simp. (0,65)' },
+  { id: 'ARM:QCE_E065',     ord: 82, grp: 'BA',  code: '08-02-13', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras enveloppant 0.65', label: 'Qce. 3-bras métal. Envel. (0,65)' },
+  { id: 'ARM:QCE_P065',     ord: 83, grp: 'PYL', code: '08-02-14', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras pylone 0.65', label: 'Qce. 3-bras métal. Pylône (0,65)' },
+  { id: 'ARM:QCE_S260',     ord: 87, grp: 'BA',  code: '08-02-12', qty: 1, u: 'Jeu', isoRule: 'align3', aliases: 'quinconce qce 3 bras simple 2.60', label: 'Qce. 3-bras métal. Simp. (2,60)' },
+  { id: 'ARM:QCE_E260',     ord: 88, grp: 'BA',  code: '08-02-13', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras enveloppant 2.60', label: 'Qce. 3-bras métal. Envel. (2,60)' },
+  { id: 'ARM:QCE_P260',     ord: 89, grp: 'PYL', code: '08-02-14', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras pylone 2.60', label: 'Qce. 3-bras métal. Pylône (2,60)' },
+  // Sous-Fût (ORD 48, 49, 90, 91) -> VBA Else: 6x Ancrage
+  { id: 'ARM:SFUT_130',     ord: 48, grp: 'ALL', code: '08-02-15', qty: 15, u: 'Kg', isoRule: 'ancr6', aliases: 'sfut s/fut sous fut 1.30', label: 'M.M.G : Armement S/Fût (1,30 m)' },
+  { id: 'ARM:SFUT_100',     ord: 90, grp: 'ALL', code: '08-02-15', qty: 15, u: 'Kg', isoRule: 'ancr6', aliases: 'sfut s/fut sous fut 1.00', label: 'M.M.G : Armement S/Fût (1,00 m)' },
+  // Chaises IACM (ORD 74..77 — auto-sélectionnées par ZLIACM_AfterUpdate)
+  { id: 'ARM:CHAISE_BA',    ord: 74, grp: 'BA',  code: '08-02-15', qty: 16,  u: 'Kg', isoRule: null, aliases: 'chaise iacm', label: 'M.M.G : Chaise IACM' },
+  { id: 'ARM:CHAISE_PYL',   ord: 75, grp: 'PYL', code: '08-02-15', qty: 41,  u: 'Kg', isoRule: null, aliases: 'chaise iacm pylone', label: 'M.M.G : Chaise IACM Pylône' },
+  { id: 'ARM:CHAISE_L_BA',  ord: 76, grp: 'BA',  code: '08-02-15', qty: 100, u: 'Kg', isoRule: null, aliases: 'chaise laterale iacm', label: 'M.M.G : Chaise latérale IACM' },
+  { id: 'ARM:CHAISE_L_PYL', ord: 77, grp: 'PYL', code: '08-02-15', qty: 130, u: 'Kg', isoRule: null, aliases: 'chaise laterale iacm pylone', label: 'M.M.G : Chaise latérale IACM Pylône' },
+  // Rétrocompatibilité
+  { id: 'ARM:HERSE83',      ord: 98, grp: 'NONE', code: '08-02-15', qty: 83,  u: 'Kg', isoRule: 'ancr6', aliases: 'herse ancrage', label: "M.M.G : Herse d'ancrage" },
+  { id: 'ARM:POUT105',      ord: 64, grp: 'NONE', code: '08-02-15', qty: 105, u: 'Kg', isoRule: 'ancr6', aliases: 'poutrelle ancrage', label: "M.M.G : Poutrelle d'ancrage" }
+];
+
+const EvCombo = {
+  dd: null,
+  activeSel: null,
+  activeInput: null,
+  activeIdx: -1,
+  boundDoc: false,
+
+  getDropdown() {
+    if (!this.dd) {
+      const dd = document.createElement('div');
+      dd.id = 'ev-ss-global-dropdown';
+      dd.className = 'ev-ss-dropdown';
+      document.body.appendChild(dd);
+      this.dd = dd;
+    }
+    if (!this.boundDoc) {
+      this.boundDoc = true;
+      document.addEventListener('mousedown', (e) => {
+        if (!e.target.closest('.ev-ss-wrap') && !e.target.closest('#ev-ss-global-dropdown')) {
+          this.close(true);
+        }
+      });
+      window.addEventListener('scroll', () => {
+        if (this.activeInput && document.body.contains(this.activeInput)) this.position(this.activeInput);
+      }, true);
+      window.addEventListener('resize', () => {
+        if (this.activeInput && document.body.contains(this.activeInput)) this.position(this.activeInput);
+      });
+    }
+    return this.dd;
+  },
+
+  position(input) {
+    const dd = this.getDropdown();
+    const rect = input.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const maxH = 290;
+    const openUp = spaceBelow < 210 && rect.top > spaceBelow;
+    const width = Math.max(rect.width, 400);
+    const left = Math.min(rect.left, Math.max(8, window.innerWidth - width - 10));
+
+    dd.style.width = `${width}px`;
+    dd.style.left = `${left}px`;
+    if (openUp) {
+      dd.style.top = 'auto';
+      dd.style.bottom = `${window.innerHeight - rect.top + 4}px`;
+      dd.style.maxHeight = `${Math.min(maxH, rect.top - 12)}px`;
+    } else {
+      dd.style.bottom = 'auto';
+      dd.style.top = `${rect.bottom + 4}px`;
+      dd.style.maxHeight = `${Math.min(maxH, spaceBelow - 12)}px`;
+    }
+  },
+
+  close(restoreLabel = false) {
+    if (this.dd) this.dd.classList.remove('open');
+    if (restoreLabel && this.activeSel && document.body.contains(this.activeSel)) {
+      this.sync(this.activeSel);
+    }
+    this.activeSel = null;
+    this.activeInput = null;
+    this.activeIdx = -1;
+  },
+
+  renderList(sel, query, showAll = false) {
+    const dd = this.getDropdown();
+    const q = showAll ? '' : String(query || '').trim();
+    const nativeOpts = [...sel.options];
+
+    const slotMatches = [];
+    for (const o of nativeOpts) {
+      if (o.value === '') {
+        if (!q) slotMatches.push({ value: '', text: o.textContent, isEmpty: true });
+        continue;
+      }
+      if (!q || evalSmartMatch(`${o.textContent} ${o.value} ${o.dataset.s || ""}`, q)) {
+        slotMatches.push({ value: o.value, text: o.textContent, isEmpty: false });
+      }
+    }
+
+    // Complément dans tout le catalogue ARTS uniquement si la ligne n'est pas en mode Flux Guidé Strict
+    let extraMatches = [];
+    const isBtAccSlot = (evalActiveTab === 'bt' && (sel.id === 'ev-slot-acc1' || sel.id === 'ev-slot-acc2'));
+    if (q.length >= 2 && sel.dataset.evStrict !== '1') {
+      const seenKeys = new Set(slotMatches.map(m => m.value));
+      extraMatches = allArts()
+        .filter(a => {
+          if (isBtAccSlot && isMtExcludedFromBtAcc(a)) return false;
+          const k = evalArtKey(a);
+          if (seenKeys.has(k)) return false;
+          return evalSmartMatch(`${a.code || ''} ${a.d2 || ''} ${a.d || ''}`, q);
+        })
+        .slice(0, 40)
+        .map(a => ({
+          value: evalArtKey(a),
+          text: evalArtLabel(a),
+          isExtra: true
+        }));
+    }
+
+    let html = '';
+    if (!slotMatches.length && !extraMatches.length) {
+      html = `<div class="ev-ss-opt empty-opt">Aucun article trouvé pour « ${esc(q)} »</div>`;
+    } else {
+      html += slotMatches.map((m, idx) => {
+        const isSel = m.value && m.value === sel.value;
+        return `<div class="ev-ss-opt ${m.isEmpty ? 'empty-opt' : ''} ${isSel ? 'selected' : ''}" data-val="${esc(m.value)}" data-idx="${idx}">${esc(m.text)}</div>`;
+      }).join('');
+
+      if (extraMatches.length) {
+        html += `<div class="ev-ss-cat">Catalogue complet SRM-TTA (${extraMatches.length}${extraMatches.length === 40 ? '+' : ''})</div>`;
+        html += extraMatches.map((m, idx) => {
+          const gIdx = slotMatches.length + idx;
+          return `<div class="ev-ss-opt" data-val="${esc(m.value)}" data-idx="${gIdx}">${esc(m.text)}</div>`;
+        }).join('');
+      }
+    }
+
+    dd.innerHTML = html;
+    dd.classList.add('open');
+    this.activeIdx = -1;
+
+    dd.querySelectorAll('.ev-ss-opt[data-val]').forEach(optEl => {
+      optEl.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        this.pick(sel, optEl.dataset.val, optEl.textContent);
+      });
+    });
+  },
+
+  pick(sel, val, label) {
+    if (val && ![...sel.options].some(o => o.value === val)) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = label || val;
+      sel.appendChild(opt);
+    }
+    sel.value = val;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    this.sync(sel);
+    this.close(false);
+  },
+
+  attach(sel) {
+    if (!sel || sel.dataset.evSsInit === '1') return;
+    sel.dataset.evSsInit = '1';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'ev-ss-wrap';
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(sel);
+    sel.classList.add('ev-ss-native');
+
+    const ctrl = document.createElement('div');
+    ctrl.className = 'ev-ss-ctrl';
+    ctrl.innerHTML = `
+      <input type="text" class="ev-ss-input" autocomplete="off" spellcheck="false">
+      <button type="button" class="ev-ss-clear" title="Effacer cette ligne" tabindex="-1">×</button>
+      <button type="button" class="ev-ss-caret" title="Ouvrir la liste complète" tabindex="-1">▾</button>
+    `;
+    wrap.appendChild(ctrl);
+
+    const input = ctrl.querySelector('.ev-ss-input');
+    const clearBtn = ctrl.querySelector('.ev-ss-clear');
+    const caretBtn = ctrl.querySelector('.ev-ss-caret');
+
+    const tryAutoUnlockIfPermitted = () => {
+      if (!sel.disabled) return true;
+      if (typeof sel._evAutoUnlock === 'function') {
+        return !!sel._evAutoUnlock();
+      }
+      return false;
+    };
+
+    const openList = (showAll) => {
+      if (sel.disabled && !tryAutoUnlockIfPermitted()) return;
+      this.activeSel = sel;
+      this.activeInput = input;
+      this.position(input);
+      this.renderList(sel, input.value, showAll);
+      if (showAll && this.dd) {
+        const selOpt = this.dd.querySelector('.ev-ss-opt.selected');
+        if (selOpt) selOpt.scrollIntoView({ block: 'nearest' });
+      }
+    };
+
+    input.addEventListener('focus', () => {
+      if (sel.disabled && !tryAutoUnlockIfPermitted()) return;
+      input.select();
+      openList(true);
+    });
+
+    // Toujours réouvrir la liste complète au clic même si le champ contient déjà une valeur ou a déjà le focus (sans avoir à vider la ligne)
+    input.addEventListener('mousedown', () => {
+      if (sel.disabled) {
+        if (tryAutoUnlockIfPermitted()) {
+          setTimeout(() => { input.focus(); input.select(); openList(true); }, 0);
+        }
+        return;
+      }
+      if (document.activeElement === input) {
+        const dd = this.getDropdown();
+        if (!dd.classList.contains('open') || this.activeSel !== sel) {
+          setTimeout(() => { input.select(); openList(true); }, 0);
+        }
+      }
+    });
+
+    caretBtn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (sel.disabled && !tryAutoUnlockIfPermitted()) return;
+      const dd = this.getDropdown();
+      if (dd.classList.contains('open') && this.activeSel === sel) {
+        this.close(true);
+      } else {
+        input.focus();
+        input.select();
+        openList(true);
+      }
+    });
+
+    input.addEventListener('input', () => {
+      if (sel.disabled) return;
+      openList(false);
+    });
+
+    input.addEventListener('keydown', (e) => {
+      const dd = this.getDropdown();
+      const opts = [...dd.querySelectorAll('.ev-ss-opt[data-val]')];
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (!dd.classList.contains('open')) openList(true);
+        if (!opts.length) return;
+        this.activeIdx = Math.min(opts.length - 1, this.activeIdx + 1);
+        opts.forEach((o, i) => o.classList.toggle('active', i === this.activeIdx));
+        opts[this.activeIdx]?.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!opts.length) return;
+        this.activeIdx = Math.max(0, this.activeIdx - 1);
+        opts.forEach((o, i) => o.classList.toggle('active', i === this.activeIdx));
+        opts[this.activeIdx]?.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter') {
+        if (dd.classList.contains('open')) {
+          e.preventDefault();
+          const picked = opts[this.activeIdx] || opts.find(o => o.dataset.val) || opts[0];
+          if (picked) this.pick(sel, picked.dataset.val, picked.textContent);
+        }
+      } else if (e.key === 'Escape') {
+        this.close(true);
+        input.blur();
+      }
+    });
+
+    input.addEventListener('blur', () => {
+      setTimeout(() => {
+        if (this.activeSel === sel) this.close(true);
+      }, 150);
+    });
+
+    clearBtn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (sel.disabled) return;
+      this.pick(sel, '', '');
+      input.focus();
+    });
+
+    this.sync(sel);
+  },
+
+  sync(sel) {
+    if (!sel) return;
+    if (sel.dataset.evSsInit !== '1') this.attach(sel);
+    const wrap = sel.closest('.ev-ss-wrap');
+    if (!wrap) return;
+    const input = wrap.querySelector('.ev-ss-input');
+    const emptyLabel = sel.options[0]?.textContent || '-- Rechercher / Choisir --';
+    input.placeholder = emptyLabel;
+    input.disabled = !!sel.disabled;
+    wrap.classList.toggle('is-disabled', !!sel.disabled);
+    wrap.classList.toggle('can-auto-unlock', !!sel.disabled && typeof sel._evAutoUnlock === 'function');
+
+    if (sel.value) {
+      const opt = [...sel.options].find(o => o.value === sel.value);
+      input.value = opt ? opt.textContent : sel.value;
+      input.classList.add('has-val');
+      wrap.classList.add('has-val');
+    } else {
+      input.value = '';
+      input.classList.remove('has-val');
+      wrap.classList.remove('has-val');
+    }
+  }
+};
+
+const EVAL_WORK_GROUPS = ['sup', 'cab', 'arm', 'acc', 'conn'];
+
+function deepCleanJson(o) {
+  return JSON.parse(JSON.stringify(o), function (k, v) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') return undefined;
+    return v;
+  });
+}
+function sanitizeBordRow(row, idx) {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
+  const out = Object.assign({}, row); /* conserve TOUTES les clés métier de la ligne */
+  const num = (v, def) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : def; };
+  out.key = String(row.key != null && row.key !== '' ? row.key : ('b' + (idx + 1) + '_' + Math.random().toString(36).slice(2, 6)));
+  out.lot = String(row.lot != null && row.lot !== '' ? row.lot : 'lot1');
+  out.code = String(row.code != null ? row.code : '');
+  out.d = String(row.d != null ? row.d : '');
+  out.c = String(row.c != null && row.c !== '' ? row.c : 'F+M');
+  out.u = String(row.u != null && row.u !== '' ? row.u : 'U');
+  out.q = num(row.q, 0);
+  out.pu = num(row.pu, 0);
+  out.on = !(row.on === false);
+  return out;
+}
+/* ★ NORMALISATION AU SCHÉMA NATIF (sans perte) : alias de clés usuels, coercition
+   des types (nombres/booléens/tableaux), dates et statuts. Ne REMPLACE jamais une
+   clé canonique déjà renseignée — ne fait que compléter/normaliser. */
+function normalizeAffaireAliases(clean) {
+  const pick = (obj, keys) => { for (const k of keys) { if (obj[k] != null && obj[k] !== '') return obj[k]; } return undefined; };
+  if (clean.name == null || String(clean.name).trim() === '') { const v = pick(clean, ['nom', 'nomAffaire', 'titre', 'title']); if (v != null) clean.name = String(v); }
+  if (!clean.info || typeof clean.info !== 'object' || Array.isArray(clean.info)) {
+    const v = pick(clean, ['infos', 'information', 'fiche']);
+    if (v && typeof v === 'object' && !Array.isArray(v)) clean.info = v;
+  }
+  if (!Array.isArray(clean.bord)) {
+    const v = pick(clean, ['bordereau', 'lignes', 'articles']);
+    if (Array.isArray(v)) clean.bord = v;
+  }
+  const info = (clean.info && typeof clean.info === 'object' && !Array.isArray(clean.info)) ? clean.info : null;
+  if (info) {
+    const aliasInfo = {
+      objet: ['objetAffaire', 'designationAffaire'], num: ['numero', 'ref', 'reference'],
+      commune: ['municipalite'], village: ['douar'], destinataire: ['client', 'maitreOuvrage'],
+      date: ['dateAffaire', 'dateCreation'], dateDemande: ['dateDem'], statut: ['status', 'etat'],
+      metier: ['corpsEtat'], typeAff: ['type', 'typeAffaire']
+    };
+    Object.keys(aliasInfo).forEach(canon => {
+      if (info[canon] == null || info[canon] === '') { const v = pick(info, aliasInfo[canon]); if (v != null) info[canon] = v; }
+    });
+    /* dates : timestamp numérique → AAAA-MM-JJ (les chaînes existantes sont conservées) */
+    ['date', 'dateDemande', 'dpDate', 'dclDate', 'dgDate', 'dateReglement'].forEach(k => {
+      const v = info[k];
+      if (v != null && typeof v === 'number' && isFinite(v) && v > 1e11) { try { info[k] = new Date(v).toISOString().slice(0, 10); } catch (e) {} }
+    });
+    /* statut : chaîne propre, valeur conservée telle quelle */
+    if (typeof info.statut === 'string') info.statut = info.statut.trim();
+    else if (typeof info.statut === 'number' || typeof info.statut === 'boolean') info.statut = String(info.statut);
+    /* sections actives : booléens garantis */
+    if (info.activeSecs && typeof info.activeSecs === 'object' && !Array.isArray(info.activeSecs)) {
+      Object.keys(info.activeSecs).forEach(k => { info.activeSecs[k] = !!info.activeSecs[k]; });
+    }
+    if (info.secOrder != null && !Array.isArray(info.secOrder)) {
+      console.warn('[PERSIST] champ « info.secOrder » invalide (tableau attendu) — ignoré, valeur d’origine conservée dans l’entrée.');
+      delete info.secOrder;
+    }
+  }
+  if (Array.isArray(clean.bord)) {
+    /* nombres au format français : « 1 200,50 » → 1200.5 (espaces insécables, virgule décimale) */
+    const toNumFR = v => {
+      if (typeof v === 'number') return v;
+      if (typeof v !== 'string') return v;
+      const n = parseFloat(v.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'));
+      return isFinite(n) ? n : v;
+    };
+    clean.bord.forEach(row => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return;
+      if (row.q == null) { const v = pick(row, ['qte', 'quantite', 'qty', 'quantity']); if (v != null) row.q = v; }
+      if (row.pu == null) { const v = pick(row, ['prix', 'prixUnitaire', 'pu_ht', 'price']); if (v != null) row.pu = v; }
+      if (row.q != null) row.q = toNumFR(row.q);
+      if (row.pu != null) row.pu = toNumFR(row.pu);
+      if (row.d == null) { const v = pick(row, ['designation', 'libelle', 'description']); if (v != null) row.d = v; }
+      if (row.u == null) { const v = pick(row, ['unite', 'unit']); if (v != null) row.u = v; }
+      if (row.on == null) { const v = pick(row, ['actif', 'active', 'checked']); if (v != null) row.on = v; }
+      if (row.on != null && typeof row.on !== 'boolean') row.on = !(row.on === false || row.on === 0 || row.on === '0' || row.on === 'false' || row.on === 'non');
+    });
+  }
+  ['tva', 'peines'].forEach(k => {
+    const v = clean[k];
+    if (typeof v === 'string') { const n = parseFloat(String(v).replace(',', '.').replace('%', '')); if (isFinite(n)) clean[k] = n; }
+  });
+  if (!clean.prest || typeof clean.prest !== 'object' || Array.isArray(clean.prest)) {
+    const v = pick(clean, ['prestations']);
+    if (v && typeof v === 'object' && !Array.isArray(v)) clean.prest = v;
+    else if (Array.isArray(v)) {
+      const obj = {};
+      v.forEach((it, i) => { if (it && typeof it === 'object') { const nm = String(it.label || it.nom || it.name || ('Prestation ' + (i + 1))); obj[nm] = Object.assign({}, it); delete obj[nm].label; delete obj[nm].nom; delete obj[nm].name; } });
+      if (Object.keys(obj).length) clean.prest = obj;
+    }
+  }
+  if (!clean.doc || typeof clean.doc !== 'object' || Array.isArray(clean.doc)) {
+    const v = pick(clean, ['documents']);
+    if (v && typeof v === 'object' && !Array.isArray(v)) clean.doc = v;
+  }
+  ['customPre', 'customArts'].forEach(k => {
+    if (clean[k] != null && !Array.isArray(clean[k])) clean[k] = (typeof clean[k] === 'object') ? [clean[k]] : [];
+  });
+  return clean;
+}
+function sanitizeAffaireData(data, fallbackName) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  let clean;
+  try { clean = deepCleanJson(data); } catch (e) { return null; }
+  if (!clean || typeof clean !== 'object' || Array.isArray(clean)) return null;
+  try { clean = normalizeAffaireAliases(clean); } catch (e) { console.warn('[PERSIST] alias : ' + ((e && e.message) || e)); }
+  const hasShape = (clean.info && typeof clean.info === 'object' && !Array.isArray(clean.info)) || Array.isArray(clean.bord);
+  if (!hasShape) return null;
+  const base = blankP(String(fallbackName || clean.name || 'Dossier importé'));
+  const out = clean; /* préserve TOUTES les clés métier importées */
+  out.id = (typeof clean.id === 'string' && clean.id.trim()) ? clean.id.trim() : base.id;
+  out.name = String(clean.name != null && String(clean.name).trim() ? clean.name : (fallbackName || base.name));
+  out.upd = (typeof clean.upd === 'number' && isFinite(clean.upd)) ? clean.upd : Date.now();
+  out.tva = (typeof clean.tva === 'number' && isFinite(clean.tva)) ? clean.tva : base.tva;
+  out.peines = (typeof clean.peines === 'number' && isFinite(clean.peines)) ? clean.peines : base.peines;
+  /* info : objet garanti, champs par défaut coercés, clés inconnues conservées */
+  const infoIn = (clean.info && typeof clean.info === 'object' && !Array.isArray(clean.info)) ? clean.info : {};
+  const info = {};
+  Object.keys(base.info).forEach(k => {
+    const dv = base.info[k]; const v = infoIn[k];
+    if (typeof dv === 'string') info[k] = (v == null || typeof v === 'object') ? dv : String(v);
+    else info[k] = (v != null && typeof v !== 'object') ? v : dv;
+  });
+  Object.keys(infoIn).forEach(k => { if (!(k in info)) info[k] = infoIn[k]; });
+  out.info = info;
+  /* doc : objet garanti */
+  const docIn = (clean.doc && typeof clean.doc === 'object' && !Array.isArray(clean.doc)) ? clean.doc : {};
+  const doc = {};
+  Object.keys(base.doc || {}).forEach(k => {
+    const dv = base.doc[k]; const v = docIn[k];
+    if (typeof dv === 'boolean') doc[k] = (typeof v === 'boolean') ? v : dv;
+    else if (typeof dv === 'number') doc[k] = (typeof v === 'number' && isFinite(v)) ? v : dv;
+    else doc[k] = (v == null || typeof v === 'object') ? String(dv != null ? dv : '') : String(v);
+  });
+  Object.keys(docIn).forEach(k => { if (!(k in doc)) doc[k] = docIn[k]; });
+  out.doc = doc;
+  /* bord : tableau garanti, lignes validées (lignes nulles/invalides écartées) */
+  out.bord = (Array.isArray(clean.bord) ? clean.bord : []).map(sanitizeBordRow).filter(Boolean);
+  /* prest : objet garanti */
+  if (!clean.prest || typeof clean.prest !== 'object' || Array.isArray(clean.prest)) out.prest = base.prest;
+  return out;
+}
+function sanitizePlistEntry(item, raisons, index) {
+  const nomEssai = (item && typeof item === 'object' && item.name != null) ? String(item.name) : ('entrée n°' + ((index != null) ? index + 1 : '?'));
+  const rejeter = (champ, raison) => {
+    if (raisons) raisons.push({ index: index, nom: nomEssai, champ: champ, raison: raison });
+    try { console.warn('[PERSIST] entrée rejetée — « ' + nomEssai + ' » · champ « ' + champ + ' » : ' + raison); } catch (e) {}
+    return null;
+  };
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return rejeter('(racine)', 'entrée vide ou non-objet (' + (item === null ? 'null' : typeof item) + ')');
+  const dataCand = (item.data && typeof item.data === 'object') ? item.data : item;
+  const data = sanitizeAffaireData(dataCand, item.name);
+  if (!data) {
+    const d = dataCand;
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return rejeter('data', 'corps d’affaire absent ou invalide');
+    return rejeter('info/bord', 'ni objet « info » valide ni tableau « bord » (champs reçus : ' + Object.keys(d).slice(0, 8).join(', ') + ')');
+  }
+  const id = (typeof item.id === 'string' && item.id.trim()) ? item.id.trim() : data.id;
+  data.id = id;
+  return {
+    id: id,
+    name: String(item.name != null && String(item.name).trim() ? item.name : data.name),
+    upd: (typeof item.upd === 'number' && isFinite(item.upd)) ? item.upd : data.upd,
+    owner: (typeof item.owner === 'string' && item.owner) ? item.owner : ((window.MU && MU.currentUserId && MU.currentUserId()) || 'admin'),
+    data: data
+  };
+}
+function sanitizePlist(list) {
+  const out = []; const rejetees = []; const raisons = [];
+  const seen = {};
+  (Array.isArray(list) ? list : []).forEach((it, idx) => {
+    const s = sanitizePlistEntry(it, raisons, idx);
+    if (!s) { rejetees.push(it); return; }
+    if (seen[s.id]) { s.id = uid(); s.data.id = s.id; } /* ids dupliqués → nouvel id */
+    seen[s.id] = true;
+    out.push(s);
+  });
+  return { list: out, rejetees: rejetees, raisons: raisons };
+}
+function detailRaisons(raisons, max) {
+  try {
+    return (raisons || []).slice(0, max || 2).map(r => '« ' + r.nom + ' » — champ ' + r.champ + ' : ' + r.raison).join(' ; ');
+  } catch (e) { return ''; }
+}
+function quarantineEntries(entries, raison) {
+  try {
+    let q = [];
+    try { q = JSON.parse(localStorage.getItem('srm_plist_quarantine_v1') || '[]'); if (!Array.isArray(q)) q = []; } catch (e) { q = []; }
+    (entries || []).forEach(en => q.push({ raison: String(raison || ''), date: Date.now(), entree: en }));
+    while (q.length > 50) q.shift();
+    localStorage.setItem('srm_plist_quarantine_v1', JSON.stringify(q));
+  } catch (e) {}
+}
+
+/* ★ SUPPRESSION TOTALE — uniquement sur action explicite et confirmée (double).
+   Nettoie : mémoire + stockage local + IndexedDB + quarantaine, et annule tout
+   timer/autosave qui réécrirait l'ancien état juste après. */
+function supprimerTout() {
+  if (!confirm('⚠️ SUPPRIMER TOUTES LES DONNÉES ?\n\nAffaires, catalogue personnalisé, PV, réglages et quarantaine : tout sera effacé de ce navigateur (mémoire + stockage persistant).\n\nCette action est IRRÉVERSIBLE. Exportez d\'abord une sauvegarde via « Tout exporter (.json) ».')) return;
+  if (!confirm('Seconde confirmation : tout supprimer définitivement ?')) return;
+  try { console.log('[PERSIST] clear : suppression totale demandée et confirmée par l\'utilisateur'); } catch (e) {}
+  // 1) Annuler tout autosave en attente (aucune réécriture de l'ancien état)
+  window.SRM_SUPPRESS_SAVE = true;
+  try { clearTimeout(saveT); } catch (e) {}
+  try { if (window.SRMStore && SRMStore.cancelTimers) window.SRMStore.cancelTimers(); } catch (e) {}
+  try { if (window.SRMFichier && SRMFichier.cancelTimers) window.SRMFichier.cancelTimers(); } catch (e) {}
+  // 2) Mémoire
+  try { plist = []; P = null; } catch (e) {}
+  // 3) Stockage local : toutes les clés de l'application (y compris quarantaine)
+  try {
+    const toRemove = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf('srm') === 0) toRemove.push(k); }
+    toRemove.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+  } catch (e) {}
+  // 4) Stockage persistant IndexedDB (sauvegarde interne + anneau)
+  try { if (window.SRMStore && SRMStore.wipe) window.SRMStore.wipe(); } catch (e) {}
+  // 5) Redémarrage propre (état premier lancement) — aucun timer ne survit
+  setTimeout(() => { try { location.replace(location.pathname + '?reset=1'); } catch (e) { location.reload(); } }, 250);
+}
+
 function openP(data) {
   {
     const it = plist.find(x => x.id === (data && data.id));
@@ -2430,7 +3131,7 @@ function openP(data) {
 function renderList() {
   const el = $('#plist');
   if (!el) return;
-  el.innerHTML = (window.MU ? MU.filterPlist(plist) : plist).map(x => {
+  el.innerHTML = (window.MU ? MU.filterPlist(plist) : plist).filter(x => x && typeof x === 'object').map(x => {
     const pData = x.data || {};
     const pInfo = pData.info || {};
     const numAff = pInfo.num || 'SET/DPO/...';
@@ -2604,6 +3305,7 @@ function renderHeader() {
           <div class="ux-more-sep"></div>
           <span class="ux-more-lab danger">Suppression</span>
           <button type="button" class="ux-more-item danger" id="delP"><span>🗑️</span> Supprimer cette affaire</button>
+          <button type="button" class="ux-more-item danger" id="wipeAll" title="Effacer toutes les données (mémoire + stockage persistant) — double confirmation"><span>🧨</span> Supprimer toutes les données</button>
           <div class="ux-more-sep"></div>
           <span style="display:block;padding:6px 8px;font-size:10px;font-weight:600;color:#475569">🎨 Design System : <b style="color:#0d9488">SRM-TTA Clair</b> — maquette de référence</span>
         </div>
@@ -2638,6 +3340,7 @@ function wireTopbarMenu() {
   const bj = $('#expJ'); if (bj) bj.onclick = exportJson;
   const bd = $('#dupP'); if (bd) bd.onclick = dupP;
   const bl = $('#delP'); if (bl) bl.onclick = askDel;
+  const bw = $('#wipeAll'); if (bw) bw.onclick = supprimerTout;
   try { wireLegacyPlusMenu(); } catch (e) {} /* fonctions de l'ancien « + Plus » (menu Options unique) */
   const blf = $('#btnLinkFile'); if (blf) blf.onclick = () => { if (window.SRMFichier) window.SRMFichier.lierFichier(); else toast('⚠️ Module fichier indisponible'); };
 }
@@ -2920,6 +3623,19 @@ function render() {
     if (Array.isArray(visBoot) && visBoot.length && visBoot[0].data) {
       P = visBoot[0].data;
     } else {
+      /* ★ Application VIERGE : aucune affaire d'ouverte → carte d'accueil au lieu d'un panneau vide */
+      m.innerHTML = `
+      <div class="card pane" style="border-radius:14px;text-align:center;padding:56px 24px">
+        <div style="font-size:46px;margin-bottom:10px">📂</div>
+        <div style="font-size:17px;font-weight:800;color:var(--brand);margin-bottom:6px">Aucune affaire ouverte</div>
+        <div style="font-size:13px;color:var(--muted);margin-bottom:20px">Créez votre première affaire ou importez une sauvegarde JSON pour commencer.</div>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+          <button type="button" class="btn ok" id="viergeNew2" style="font-weight:800;padding:10px 18px">➕ Nouvelle affaire</button>
+          <button type="button" class="btn" id="viergeImp2" style="font-weight:700;padding:10px 18px">📥 Importer un fichier (.json)</button>
+        </div>
+      </div>`;
+      const vn2 = $('#viergeNew2'); if (vn2) vn2.onclick = () => { try { newP(); } catch (e) {} };
+      const vi2 = $('#viergeImp2'); if (vi2) vi2.onclick = () => { const f = document.getElementById('impF'); if (f) f.click(); };
       return;
     }
   }
@@ -8631,15 +9347,10 @@ function renderAffaires() {
   const m = $('#main');
   sortPlistByOrder();
 
-  // ★ Vue par utilisateur : admin (ou filtre désactivé) peut tout parcourir via le sélecteur ;
-  //   utilisateur standard cloisonné = vue automatique sur ses propres affaires.
-  const muOn = !!(window.MU && MU.currentUser());
-  const canBrowseAll = muOn && (MU.isAdmin() || (typeof MU.cloisonEnabled === 'function' && !MU.cloisonEnabled()));
-  if (!canBrowseAll && (affUserView === 'ALL' || (affUserView && muOn && affUserView !== MU.currentUserId()))) affUserView = '';
-  const viewSel = canBrowseAll ? affUserView : '';
-  const listSource = viewSel === 'ALL' ? (plist || [])
-    : (viewSel ? (plist || []).filter(x => ((x && (x.owner || 'admin')) || 'admin') === viewSel)
-      : (window.MU ? MU.filterPlist(plist) : (plist || [])));
+  // ★ Filtre par utilisateur SUPPRIMÉ (demande explicite) : TOUTES les affaires sont visibles,
+  //   aucun cloisonnement, aucun sélecteur d'utilisateur.
+  const canBrowseAll = true;
+  const listSource = (plist || []);
   const all = listSource.map(x => {
     const d = (P && P.id === x.id) ? P : (x.data || {});
     const i = d.info || {};
@@ -8674,6 +9385,23 @@ function renderAffaires() {
   const yearsSet = new Set();
   all.forEach(r => { if (r.dt.year) yearsSet.add(r.dt.year); });
   const yearsList = Array.from(yearsSet).sort((a, b) => b.localeCompare(a));
+
+  /* ★ Application VIERGE : aucune affaire du tout → écran d'accueil épuré */
+  if (!all.length) {
+    m.innerHTML = `
+      <div class="card pane" style="border-radius:14px;text-align:center;padding:56px 24px">
+        <div style="font-size:46px;margin-bottom:10px">📂</div>
+        <div style="font-size:19px;font-weight:800;color:var(--brand);margin-bottom:6px">Aucune affaire — l'application est vierge</div>
+        <div style="font-size:13px;color:var(--muted);margin-bottom:22px">Créez votre première affaire ou importez une sauvegarde JSON : elle sera enregistrée durablement (écriture vérifiée).</div>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+          <button type="button" class="btn ok" id="viergeNew" style="font-weight:800;padding:10px 18px">➕ Nouvelle affaire</button>
+          <button type="button" class="btn" id="viergeImp" style="font-weight:700;padding:10px 18px">📥 Importer un fichier (.json)</button>
+        </div>
+      </div>`;
+    const vn = $('#viergeNew'); if (vn) vn.onclick = () => { try { newP(); } catch (e) {} };
+    const vi = $('#viergeImp'); if (vi) vi.onclick = () => { const f = document.getElementById('impF'); if (f) f.click(); };
+    return;
+  }
 
   const q = affQ.toLowerCase();
   const rows = all.filter(r => {
@@ -8805,17 +9533,6 @@ function renderAffaires() {
     `).join('');
   }
 
-  // ★ Sélecteur de filtrage par utilisateur (tâche 6a/6c) — liste = comptes + données importées
-  const usrList = collectAffUsers();
-  const meUid = (window.MU && MU.currentUserId && MU.currentUserId()) || 'admin';
-  let userOptsHtml = '';
-  if (canBrowseAll) {
-    userOptsHtml += `<option value="" ${affUserView === '' ? 'selected' : ''}>👥 Tous les utilisateurs (${(plist || []).length})</option>`;
-    userOptsHtml += usrList.map(u => `<option value="${esc(u.id)}" ${affUserView === u.id ? 'selected' : ''}>👤 ${esc(u.label)} — ${u.n} aff.${u.known ? '' : ' · importées'}</option>`).join('');
-  } else {
-    const meN = (plist || []).filter(x => ((x && (x.owner || 'admin')) || 'admin') === meUid).length;
-    userOptsHtml = `<option value="">👤 Mes affaires (${meN})</option>`;
-  }
   m.innerHTML = `
     <!-- LIGNE COMPACTE DE TOTAUX — la gestion complète est dans le menu latéral droit -->
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:2px 4px 8px;font-size:11.5px;color:var(--muted)">
@@ -8830,13 +9547,6 @@ function renderAffaires() {
       <!-- Barre de filtres : Classement par ordre + Année + Mois d'étude + Recherche -->
       <div style="background:#f8fafc;border:1.5px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px">
         <div style="display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap">
-          <label class="f" style="min-width:230px">
-            👤 Filtrer par utilisateur
-            <select id="selAffUser" style="font-weight:700" ${canBrowseAll ? '' : 'disabled title="Filtrage automatique : vous ne voyez que vos affaires"'}>
-              ${userOptsHtml}
-            </select>
-          </label>
-
           <label class="f" style="min-width:240px">
             🔢 Classement par Ordre N° Affaire
             <select id="selAffSortDir" style="font-weight:700;border-color:var(--brand);color:var(--brand)">
@@ -8947,14 +9657,6 @@ function renderAffaires() {
   if (sortSel) {
     sortSel.onchange = () => {
       affSortDir = sortSel.value;
-      renderAffaires();
-    };
-  }
-
-  const usrSel = $('#selAffUser');
-  if (usrSel) {
-    usrSel.onchange = () => {
-      affUserView = usrSel.value;
       renderAffaires();
     };
   }
@@ -9124,88 +9826,89 @@ if (impFEl) {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
     const rd = new FileReader();
-    rd.onload = () => {
+    rd.onload = async () => {
+      // 1) Lecture + validation STRICTE du JSON (nettoyage anti-pollution de prototype)
       let o = null;
       try {
-        o = JSON.parse(rd.result);
+        o = JSON.parse(rd.result, function (k, v) {
+          if (k === '__proto__' || k === 'constructor' || k === 'prototype') return undefined;
+          return v;
+        });
       } catch (parseErr) {
         console.error('[IMPORT] JSON illisible', parseErr);
-        toast('❌ Fichier illisible : ce n\'est pas un fichier JSON valide');
+        toast('❌ Import annulé : le fichier n\'est pas un JSON valide. Vos données sont inchangées.');
         return;
       }
       try {
-        // Propriétaire des affaires importées : pour un compte standard, l'utilisateur courant
-        // (« importer dans mon compte » — sinon les affaires resteraient invisibles) ;
-        // pour un admin, le propriétaire du fichier est conservé.
-        const impMeId = (window.MU && MU.currentUserId && MU.currentUserId()) || 'admin';
-        const impMeIsAdmin = !(window.MU && MU.currentUser && MU.currentUser()) || !!(window.MU && MU.isAdmin && MU.isAdmin());
-        const impOwner = (fileOwner) => (impMeIsAdmin ? (String(fileOwner || '').trim() || impMeId) : impMeId);
-        const normImportedItem = (it) => {
-          if (!it || typeof it !== 'object') return null;
-          if (it.data && (it.data.info || it.data.bord)) {
-            const d = it.data;
-            if (!d.id) d.id = it.id || uid();
-            return { id: it.id || d.id, name: it.name || (d.info && (d.info.demande || d.info.objet)) || 'Dossier importé', upd: it.upd || Date.now(), owner: impOwner(it.owner), data: d };
-          }
-          if (it.info || it.bord) {
-            if (!it.id) it.id = uid();
-            return { id: it.id, name: it.name || (it.info && (it.info.demande || it.info.objet)) || 'Dossier importé', upd: it.upd || Date.now(), owner: impOwner(it.owner), data: it };
-          }
-          return null;
-        };
-        // Accepte STRICTEMENT les formats exportés par l'application :
-        // sauvegarde complète (tableau plist), enveloppe {plist|items|projects|affaires:[...]}, ou affaire unique (info/bord)
+        // 2) Format attendu : sauvegarde complète (tableau), enveloppe, ou affaire unique
         const importArr = Array.isArray(o) ? o
           : (o && typeof o === 'object' && (Array.isArray(o.plist) ? o.plist
             : (Array.isArray(o.items) ? o.items
               : (Array.isArray(o.projects) ? o.projects
                 : (Array.isArray(o.affaires) ? o.affaires : null)))));
-        const single = (!importArr && o && typeof o === 'object' && (o.info || o.bord)) ? o : null;
+        const single = (!importArr && o && typeof o === 'object' && (o.info || o.bord || o.infos || o.bordereau || o.lignes || o.nom || o.objet || o.affaire)) ? (o.affaire && typeof o.affaire === 'object' ? o.affaire : o) : null;
         if (!importArr && !single) {
-          toast('❌ Format non reconnu — attendu : un fichier exporté par l\'application (sauvegarde .json ou affaire .json)');
+          toast('❌ Import annulé : format non reconnu — attendu un fichier exporté par l\'application. Vos données sont inchangées.');
           return;
         }
-        let added = 0, updated = 0, firstImported = null, importedName = '';
-        if (importArr) {
-          // Import de la sauvegarde complète (fusion) : le fichier gagne sur les affaires de même id, les autres sont conservées.
-          const items = importArr.map(normImportedItem).filter(Boolean);
-          if (!items.length) {
-            toast('❌ Aucune affaire exploitable dans ce fichier');
-            return;
-          }
-          items.forEach(it => {
-            if (!firstImported) firstImported = it;
-            const idx = plist.findIndex(x => x && x.id === it.id);
-            if (idx >= 0) { plist[idx] = it; updated++; } else { plist.push(it); added++; }
-          });
-          importedName = (firstImported && (firstImported.name || (firstImported.data && firstImported.data.name))) || '';
-        } else {
-          // Import d'une affaire individuelle (nouvel identifiant)
-          const o2 = single;
-          o2.id = uid();
-          { const _nm = o2.info && (o2.info.demande || o2.info.objet); if (_nm) o2.name = String(_nm).trim(); }
-          firstImported = { id: o2.id, name: o2.name || (o2.info && o2.info.objet) || 'Dossier importé', upd: Date.now(), owner: impMeId, data: o2 };
-          plist.unshift(firstImported);
-          added = 1;
-          importedName = o2.name || '';
+        // 3) Assainissement de CHAQUE entrée : structure garantie, invalides écartées
+        const bruts = importArr ? importArr : [single];
+        const valides = []; let rejetees = 0;
+        bruts.forEach(it => {
+          const s = sanitizePlistEntry(it);
+          if (s) valides.push(s); else rejetees++;
+        });
+        if (!valides.length) {
+          toast('❌ Import annulé : aucune affaire valide dans ce fichier (' + rejetees + ' entrée(s) invalide(s)). Vos données sont inchangées.');
+          return;
         }
-        saveStorage();
-        // Affichage isolé : un échec de rendu ne doit JAMAIS invalider un import pourtant réussi
+        // 4) Remplacement SÉCURISÉ de l'état : snapshot → nouvelle liste validée → bascule
+        const snapshot = JSON.parse(JSON.stringify(plist));
         try {
-          if (firstImported) openP(firstImported.data);
-          else if (plist.length) openP(plist[0].data || plist[0]);
-          renderList();
-          render();
-        } catch (uiErr) {
-          console.error('[IMPORT] rendu après import', uiErr);
-          try { mode = 'affaires'; renderList(); render(); } catch (e2) { console.error('[IMPORT] rendu de secours', e2); }
-          toast('✅ Données importées : ' + added + ' affaire(s) ajoutée(s), ' + updated + ' mise(s) à jour — liste actualisée');
-          return;
+          const nouvelle = JSON.parse(JSON.stringify(plist));
+          let ajoutees = 0, majs = 0, premiere = null;
+          valides.forEach(it => {
+            if (!premiere) premiere = it;
+            const idx = nouvelle.findIndex(x => x && x.id === it.id);
+            if (idx >= 0) { nouvelle[idx] = it; majs++; } else { nouvelle.push(it); ajoutees++; }
+          });
+          const verif = sanitizePlist(nouvelle); /* validation finale avant bascule */
+          if (!verif.list.length) throw new Error('liste finale vide après validation');
+          plist = verif.list;
+          window.SRM_STORAGE_LOCKED = false; /* import valide = décision explicite : le stockage protégé peut être réécrit */
+          /* ★ Écriture persistante IMMÉDIATE et VÉRIFIÉE avant tout message de succès :
+             un import ne doit jamais rester uniquement en mémoire (RAM). */
+          const sav = await persistPlistVerified('import');
+          try { console.log('[PERSIST] import : ' + ajoutees + ' ajoutée(s), ' + majs + ' mise(s) à jour, ' + rejetees + ' rejetée(s) — ' + (sav.ok ? ('enregistré et vérifié (' + (sav.local ? 'localStorage' : 'IndexedDB seul') + ')') : 'ÉCHEC D\'ENREGISTREMENT : ' + sav.erreur)); } catch (e0) {}
+          // 5) Affichage : un échec de rendu ne doit JAMAIS invalider l'import
+          try {
+            const cible = premiere ? (plist.find(x => x && x.id === premiere.id) || plist[0]) : null;
+            if (cible && cible.data && cible.data.info) { openP(cible.data); }
+            else { mode = 'affaires'; renderList(); render(); }
+          } catch (uiErr) {
+            console.error('[IMPORT] rendu après import', uiErr);
+            try { mode = 'affaires'; renderList(); render(); } catch (e2) { console.error('[IMPORT] rendu de secours', e2); }
+          }
+          const nomImporte = (premiere && premiere.name) || '';
+          const detail = ajoutees + ' affaire(s) ajoutée(s), ' + majs + ' mise(s) à jour'
+            + (rejetees ? ', ' + rejetees + ' entrée(s) invalide(s) ignorée(s)' : '')
+            + (nomImporte ? ' — « ' + nomImporte + ' »' : '');
+          if (!sav.ok) {
+            toast('⚠️ Import appliqué en MÉMOIRE mais NON enregistré (' + (sav.erreur || 'stockage inaccessible') + '). Faites « Tout exporter (.json) » immédiatement et libérez de l’espace.');
+          } else if (!sav.local) {
+            toast('⚠️ Import enregistré dans IndexedDB uniquement — stockage local plein (' + sav.erreur + '). Par sécurité, faites « Tout exporter (.json) ». Détail : ' + detail);
+          } else {
+            toast('✅ Import réussi et enregistré (écriture vérifiée) : ' + detail);
+          }
+        } catch (stateErr) {
+          // restauration de l'état précédent : l'application reste intacte
+          console.error('[IMPORT] remplacement d\'état annulé', stateErr);
+          try { plist = snapshot; saveStorage(); } catch (e2) {}
+          toast('❌ Import annulé (erreur interne) : vos données actuelles sont inchangées.');
         }
-        toast('✅ Import réussi : ' + added + ' affaire(s) ajoutée(s), ' + updated + ' mise(s) à jour' + (importedName ? ' — « ' + importedName + ' »' : ''));
       } catch (err) {
         console.error('[IMPORT] erreur', err);
-        toast('❌ Erreur pendant l\'import : ' + ((err && err.message) || 'inconnue'));
+        toast('❌ Erreur pendant l\'import : ' + ((err && err.message) || 'inconnue') + ' — vos données sont inchangées.');
       }
     };
     rd.readAsText(f);
@@ -11299,7 +12002,7 @@ try {
   loadStorage();
   if (window.MU && MU.initAfterLoad) MU.initAfterLoad();
   const visBoot0 = window.MU ? MU.filterPlist(plist) : plist;
-  P = (visBoot0[0] && visBoot0[0].data) ? visBoot0[0].data : exampleP();
+  P = (visBoot0[0] && visBoot0[0].data) ? visBoot0[0].data : null; /* application vierge : aucune affaire d'exemple */
 } catch (e) { console.error('Démarrage', e); }
 try { cleanupLocalData(false); } catch (e) {}
 try {
@@ -11320,9 +12023,71 @@ try {
     SRMStore.boot();
   }
 } catch (e) {}
-renderList();
-render();
+try {
+  renderList();
+  render();
+} catch (bootErr) {
+  /* ★ Dernier rempart : le démarrage ne peut plus rester bloqué par les données */
+  console.error('[SRM-TTA] Rendu de démarrage en échec', bootErr);
+  /* ★ SECOURS CHIRURGICAL : isoler l'entrée qui fait planter le rendu — seules les
+     entrées VRAIMENT cassées partent en quarantaine, avec le détail exact en console
+     et à l'écran. Les entrées saines restent chargées. Le stockage n'est JAMAIS
+     écrasé par un état vide ou par l'exemple. */
+  let detailBoot = '';
+  try {
+    const entrees = Array.isArray(plist) ? plist.slice() : [];
+    const saines = []; const fautives = [];
+    for (const en of entrees) {
+      try {
+        plist = [en];
+        renderList(); render();
+        saines.push(en);
+      } catch (e1) {
+        fautives.push({ en: en, err: e1 });
+      }
+    }
+    plist = saines;
+    fautives.forEach(f => {
+      const nom = (f.en && f.en.name) || '(sans nom)';
+      const msg = (f.err && f.err.message) || String(f.err);
+      let pile = '';
+      try { pile = String((f.err && f.err.stack) || '').split('\n').slice(1, 3).join(' ← '); } catch (e) {}
+      console.error('[PERSIST] entrée mise en quarantaine — « ' + nom + ' » : ' + msg + (pile ? (' [' + pile.trim() + ']') : ''), f.err);
+      quarantineEntries([f.en], 'rendu en échec : ' + msg);
+    });
+    detailBoot = fautives.slice(0, 2).map(f => '« ' + ((f.en && f.en.name) || '(sans nom)') + ' » : ' + ((f.err && f.err.message) || String(f.err))).join(' ; ');
+    if (fautives.length && saines.length) {
+      /* Des entrées saines subsistent : le stockage est assaini SANS les fautives
+         (elles sont dans la quarantaine — rien n'est perdu). */
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(plist)); } catch (e) {}
+    } else if (fautives.length && !saines.length) {
+      /* TOUTES les entrées échouent : le stockage d'origine reste INTOUCHÉ. */
+      window.SRM_STORAGE_LOCKED = true;
+      console.error('[PERSIST] toutes les entrées font échouer le rendu — stockage local PROTÉGÉ (aucun écrasement).');
+    } else if (!entrees.length) {
+      window.SRM_STORAGE_LOCKED = true;
+    }
+  } catch (e) { try { window.SRM_STORAGE_LOCKED = true; } catch (e2) {} }
+  try {
+    if (plist.length) { P = plist[0].data || plist[0]; }
+    else { P = null; } /* application vierge : aucune affaire d'exemple, même en secours */
+    mode = 'affaires'; renderList(); render();
+  } catch (e2) { console.error('[SRM-TTA] Secours de démarrage', e2); }
+  setTimeout(() => {
+    try {
+      if (window.SRM_STORAGE_LOCKED) toast('⚠️ Affaires illisibles au démarrage — AUCUNE donnée effacée (stockage protégé). Détail : ' + (detailBoot || 'voir console F12') + '. Cliquez « 🔧 Réparer » ou exportez la quarantaine.');
+      else toast('⚠️ Entrée(s) illisible(s) mise(s) en quarantaine (srm_plist_quarantine_v1), les autres affaires sont intactes. Détail : ' + (detailBoot || 'voir console F12'));
+    } catch (e) {}
+  }, 1500);
+}
 if (window.MU && MU.refreshPill) { try { MU.refreshPill(); } catch (e) {} } /* pastille de synchronisation : état + clic après rendu */
+/* Indicateur de persistance : app.js s'exécute pendant l'analyse du document (via
+   document.write) AVANT que #persistStat n'existe → mise à jour après DOMContentLoaded. */
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', function () { try { updPersistStatus(); } catch (e) {} });
+} else {
+  try { updPersistStatus(); } catch (e) {}
+}
 
 
 
@@ -12022,103 +12787,12 @@ var evalCurrentIdx = -1;       // Index du support sélectionné dans l'onglet a
 var piqPreviewMode = 'carnet'; // 'carnet' | 'cumul' | 'devis'
 var piqCarnetFilter = 'ALL';   // 'ALL' (tous les carnets + récap cumulé) | 'ACTIVE' (carnet actif uniquement)
 
-const EVAL_TABS_DEF = [
-  { key: 'mt',      label: 'Réseau Moyenne Tension', defaultSec: 'MT_IS', isAerial: true,  isSout: false, isPoste: false, hasIso: true },
-  { key: 'bt',      label: 'Réseau Basse Tension',   defaultSec: 'BT',    isAerial: true,  isSout: false, isPoste: false, hasIso: false },
-  { key: 'pt',      label: 'Poste MT / BT',          defaultSec: 'PT',    isAerial: false, isSout: false, isPoste: true,  hasIso: true },
-  { key: 'ep',      label: 'Réseau Eclairage Public',defaultSec: 'BT',    isAerial: true,  isSout: false, isPoste: false, hasIso: false },
-  { key: 'sout_bt', label: 'Réseau souterrain BT',   defaultSec: 'BT',    isAerial: false, isSout: true,  isPoste: false, hasIso: false },
-  { key: 'sout_mt', label: 'Réseau souterrain MT',   defaultSec: 'MT_IS', isAerial: false, isSout: true,  isPoste: false, hasIso: true }
-];
 
-const EVAL_SLOT_KEYS = [
-  'sup1', 'sup2', 'arm1', 'arm2', 'cab1', 'cab2', 'acc1', 'acc2', 'conn1', 'conn2',
-  'aut1', 'aut2', 'aut3', 'aut4', 'aut5', 'aut6', 'aut7', 'aut8', 'aut9', 'aut10'
-];
 
 /* Volumes officiels des massifs de fondation (m3) selon le type de poteau BA */
-const PIQ_POLE_MASSIFS = {
-  '02-02-01': 0.49, '02-02-02': 0.49, '02-02-03': 0.80, '02-02-04': 1.33,
-  '02-02-06': 0.52, '02-02-07': 0.52, '02-02-08': 0.86, '02-02-09': 1.42,
-  '02-02-11': 0.60, '02-02-12': 0.60, '02-02-13': 0.87, '02-02-14': 2.01,
-  '02-02-15': 0.89, '02-02-16': 0.89, '02-02-17': 2.11,
-  '02-02-19': 0.93, '02-02-20': 0.93, '02-02-21': 2.21,
-  '02-02-22': 0.58, '02-02-23': 0.83, '02-02-24': 1.42, '02-02-25': 2.16, '02-02-26': 3.57,
-  '02-02-27': 2.31, '02-02-29': 3.83,
-  '02-02-30': 2.41, '02-02-32': 3.99,
-  '02-02-33': 2.51, '02-02-35': 4.18
-};
 
 /* Catalogue officiel des Pylônes métalliques SRM */
-const PIQ_PYLONES = [{"id":"PYL:AB_I","label":"Pylône type AB 1","t":0.477,"m3":3.108,"galva":477,"eff":545},{"id":"PYL:AB_II","label":"Pylône type AB 2","t":0.549,"m3":3.384,"galva":549,"eff":974},{"id":"PYL:AB_III","label":"Pylône type AB 3","t":0.634,"m3":4.94,"galva":634,"eff":1510},{"id":"PYL:AB_IV","label":"Pylône type AB 4","t":0.915,"m3":5.176,"galva":915,"eff":2228},{"id":"PYL:AB_V","label":"Pylône type AB 5","t":1.04,"m3":6.821,"galva":1040,"eff":3016},{"id":"PYL:AB_VI","label":"Pylône type AB 6","t":0.943,"m3":10.656,"galva":943,"eff":3344},{"id":"PYL:AB_VII","label":"Pylône type AB 7","t":1.212,"m3":11.353,"galva":1212,"eff":5245},{"id":"PYL:AB_VIII","label":"Pylône type AB 8","t":1.621,"m3":14.692,"galva":1621,"eff":5537},{"id":"PYL:AC_I","label":"Pylône type AC 1","t":0.52,"m3":3.384,"galva":520,"eff":545},{"id":"PYL:AC_II","label":"Pylône type AC 2","t":0.6,"m3":3.672,"galva":600,"eff":974},{"id":"PYL:AC_III","label":"Pylône type AC 3","t":0.691,"m3":5.287,"galva":691,"eff":1466},{"id":"PYL:AC_IV","label":"Pylône type AC 4","t":1.018,"m3":5.665,"galva":1018,"eff":2228},{"id":"PYL:AC_V","label":"Pylône type AC 5","t":1.146,"m3":7.164,"galva":1146,"eff":3016},{"id":"PYL:AC_VI","label":"Pylône type AC 6","t":1.035,"m3":10.94,"galva":1035,"eff":3344},{"id":"PYL:AC_VII","label":"Pylône type AC 7","t":1.33,"m3":11.858,"galva":1330,"eff":4245},{"id":"PYL:AC_VIII","label":"Pylône type AC 8","t":1.788,"m3":17.058,"galva":1788,"eff":5537},{"id":"PYL:AD_I","label":"Pylône type AD 1","t":0.549,"m3":3.672,"galva":549,"eff":545},{"id":"PYL:AD_II","label":"Pylône type AD 2","t":0.632,"m3":3.972,"galva":632,"eff":953},{"id":"PYL:AD_III","label":"Pylône type AD 3","t":0.733,"m3":5.645,"galva":733,"eff":1400},{"id":"PYL:AD_IV","label":"Pylône type AD 4","t":1.076,"m3":6.177,"galva":1076,"eff":2228},{"id":"PYL:AD_V","label":"Pylône type AD 5","t":1.224,"m3":7.966,"galva":1224,"eff":3016},{"id":"PYL:AD_VI","label":"Pylône type AD 6","t":1.133,"m3":11.233,"galva":1133,"eff":3344},{"id":"PYL:AD_VII","label":"Pylône type AD 7","t":1.465,"m3":12.815,"galva":1465,"eff":4245},{"id":"PYL:AD_VIII","label":"Pylône type AD 8","t":1.971,"m3":18.312,"galva":1971,"eff":5537},{"id":"PYL:AE_I","label":"Pylône type AE 1","t":0.584,"m3":3.972,"galva":584,"eff":530},{"id":"PYL:AE_II","label":"Pylône type AE 2","t":0.676,"m3":4.283,"galva":676,"eff":907},{"id":"PYL:AE_III","label":"Pylône type AE 3","t":0.733,"m3":6.016,"galva":733,"eff":1400},{"id":"PYL:AE_IV","label":"Pylône type AE 4","t":1.157,"m3":6.71,"galva":1157,"eff":2228},{"id":"PYL:AE_V","label":"Pylône type AE 5","t":1.317,"m3":8.572,"galva":1317,"eff":3016},{"id":"PYL:AE_VI","label":"Pylône type AE 6","t":1.258,"m3":11.947,"galva":1258,"eff":3344},{"id":"PYL:AE_VII","label":"Pylône type AE 7","t":1.639,"m3":14.692,"galva":1639,"eff":4245},{"id":"PYL:AE_VIII","label":"Pylône type AE 8","t":2.22,"m3":19.612,"galva":2220,"eff":5537},{"id":"PYL:AFG_I","label":"Pylône type AFG 1","t":0.671,"m3":4.83,"galva":671,"eff":545},{"id":"PYL:AFG_II","label":"Pylône type AFG 2","t":0.772,"m3":4.83,"galva":772,"eff":974},{"id":"PYL:AFG_III","label":"Pylône type AFG 3","t":0.954,"m3":5.571,"galva":954,"eff":1449},{"id":"PYL:AFG_IV","label":"Pylône type AFG 4","t":1.328,"m3":6.641,"galva":1328,"eff":2228},{"id":"PYL:AFG_V","label":"Pylône type AFG 5","t":1.633,"m3":8.475,"galva":1633,"eff":3016},{"id":"PYL:AFG_VI","label":"Pylône type AFG 6","t":1.403,"m3":12.927,"galva":1403,"eff":3344},{"id":"PYL:AFG_VII","label":"Pylône type AFG 7","t":1.86,"m3":14.968,"galva":1860,"eff":4245},{"id":"PYL:AFG_VIII","label":"Pylône type AFG 8","t":2.593,"m3":18.51,"galva":2593,"eff":5537},{"id":"PYL:AFH_I","label":"Pylône type AFH 1","t":0.716,"m3":5.194,"galva":716,"eff":545},{"id":"PYL:AFH_II","label":"Pylône type AFH 2","t":0.824,"m3":5.194,"galva":824,"eff":974},{"id":"PYL:AFH_III","label":"Pylône type AFH 3","t":1.027,"m3":5.962,"galva":1027,"eff":1449},{"id":"PYL:AFH_IV","label":"Pylône type AFH 4","t":1.421,"m3":7.21,"galva":1421,"eff":2228},{"id":"PYL:AFH_V","label":"Pylône type AFH 5","t":1.767,"m3":8.832,"galva":1767,"eff":3016},{"id":"PYL:AFH_VI","label":"Pylône type AFH 6","t":1.523,"m3":13.302,"galva":1523,"eff":3344},{"id":"PYL:AFH_VII","label":"Pylône type AFH 7","t":2.032,"m3":15.892,"galva":2032,"eff":4245},{"id":"PYL:AFH_VIII","label":"Pylône type AFH 8","t":2.846,"m3":21.34,"galva":2846,"eff":5537},{"id":"PYL:AFK_I","label":"Pylône type AFK 1","t":0.759,"m3":5.962,"galva":759,"eff":545},{"id":"PYL:AFK_II","label":"Pylône type AFK 2","t":0.875,"m3":5.962,"galva":875,"eff":974},{"id":"PYL:AFK_III","label":"Pylône type AFK 3","t":1.1,"m3":6.366,"galva":1100,"eff":1449},{"id":"PYL:AFK_IV","label":"Pylône type AFK 4","t":1.517,"m3":7.776,"galva":1517,"eff":2228},{"id":"PYL:AFK_V","label":"Pylône type AFK 5","t":1.904,"m3":9.788,"galva":1904,"eff":3016},{"id":"PYL:AFK_VI","label":"Pylône type AFK 6","t":1.628,"m3":14.1,"galva":1628,"eff":3344},{"id":"PYL:AFK_VII","label":"Pylône type AFK 7","t":2.183,"m3":16.692,"galva":2183,"eff":4245},{"id":"PYL:AFK_VIII","label":"Pylône type AFK 8","t":3.069,"m3":22.835,"galva":3069,"eff":5537},{"id":"PYL:AFL_I","label":"Pylône type AFL 1","t":0.85,"m3":7.552,"galva":850,"eff":545},{"id":"PYL:AFL_II","label":"Pylône type AFL 2","t":0.987,"m3":7.552,"galva":987,"eff":974},{"id":"PYL:AFL_III","label":"Pylône type AFL 3","t":1.306,"m3":7.552,"galva":1306,"eff":1449},{"id":"PYL:AFL_IV","label":"Pylône type AFL 4","t":1.823,"m3":8.56,"galva":1823,"eff":2228},{"id":"PYL:AFL_V","label":"Pylône type AFL 5","t":2.394,"m3":10.158,"galva":2394,"eff":3016},{"id":"PYL:AFL_VI","label":"Pylône type AFL 6","t":1.946,"m3":16.777,"galva":1946,"eff":3344},{"id":"PYL:AFL_VII","label":"Pylône type AFL 7","t":2.689,"m3":19.071,"galva":2689,"eff":4245},{"id":"PYL:AFL_VIII","label":"Pylône type AFL 8","t":3.883,"m3":20.975,"galva":3883,"eff":5537},{"id":"PYL:AFM_I","label":"Pylône type AFM 1","t":0.96,"m3":8.031,"galva":960,"eff":545},{"id":"PYL:AFM_II","label":"Pylône type AFM 2","t":1.113,"m3":8.031,"galva":1113,"eff":974},{"id":"PYL:AFM_III","label":"Pylône type AFM 3","t":1.486,"m3":8.526,"galva":1486,"eff":1449},{"id":"PYL:AFM_IV","label":"Pylône type AFM 4","t":2.051,"m3":9.59,"galva":2051,"eff":2228},{"id":"PYL:AFM_V","label":"Pylône type AFM 5","t":2.722,"m3":11.235,"galva":2722,"eff":3016},{"id":"PYL:AFM_VI","label":"Pylône type AFM 6","t":2.213,"m3":18.203,"galva":2213,"eff":3344},{"id":"PYL:AFM_VII","label":"Pylône type AFM 7","t":2.894,"m3":21.052,"galva":2894,"eff":4245},{"id":"PYL:AFM_VIII","label":"Pylône type AFM 8","t":4.444,"m3":24.171,"galva":4444,"eff":5537},{"id":"PYL:ANO_I","label":"Pylône type ANO 1","t":1.111,"m3":9.034,"galva":1111,"eff":466},{"id":"PYL:ANO_II","label":"Pylône type ANO 2","t":1.191,"m3":9.034,"galva":1191,"eff":805},{"id":"PYL:ANO_III","label":"Pylône type ANO 3","t":1.556,"m3":9.558,"galva":1556,"eff":1234},{"id":"PYL:ANO_IV","label":"Pylône type ANO 4","t":2.082,"m3":10.993,"galva":2082,"eff":2228},{"id":"PYL:ANO_V","label":"Pylône type ANO 5","t":2.825,"m3":12.584,"galva":2825,"eff":2951},{"id":"PYL:ANO_VI","label":"Pylône type ANO 6","t":2.327,"m3":21.23,"galva":2327,"eff":3344},{"id":"PYL:ANO_VII","label":"Pylône type ANO 7","t":3.14,"m3":24.282,"galva":3140,"eff":4245},{"id":"PYL:ANO_VIII","label":"Pylône type ANO 8","t":4.788,"m3":27.603,"galva":4788,"eff":5537},{"id":"PYL:ANP_I","label":"Pylône type ANP 1","t":1.228,"m3":10.096,"galva":1228,"eff":466},{"id":"PYL:ANP_II","label":"Pylône type ANP 2","t":1.234,"m3":10.096,"galva":1234,"eff":805},{"id":"PYL:ANP_III","label":"Pylône type ANP 3","t":1.748,"m3":10.65,"galva":1748,"eff":1234},{"id":"PYL:ANP_IV","label":"Pylône type ANP 4","t":2.321,"m3":12.498,"galva":2321,"eff":2228},{"id":"PYL:ANP_V","label":"Pylône type ANP 5","t":3.169,"m3":14.01,"galva":3169,"eff":2951},{"id":"PYL:ANP_VI","label":"Pylône type ANP 6","t":2.601,"m3":23.302,"galva":2601,"eff":3344},{"id":"PYL:ANP_VII","label":"Pylône type ANP 7","t":3.535,"m3":25.986,"galva":3535,"eff":4245},{"id":"PYL:ANP_VIII","label":"Pylône type ANP 8","t":5.363,"m3":29.407,"galva":5363,"eff":5537}];
 
-const EVAL_MT_ARM_PRESETS = [
-  // Nappes-Voûtes (NV1..NV4 — ORD 41..44) -> VBA zlar_AfterUpdate: 3x Alignement
-  { id: 'ARM:NV4',          ord: 41, grp: 'BA',  code: '08-02-05', qty: 1,   u: 'U',   isoRule: 'align3',    aliases: 'nv4 nv 4 nappe voute', label: 'Armement NV 170-125-N50-70 (NV4)' },
-  { id: 'ARM:NV3',          ord: 42, grp: 'BA',  code: '08-02-06', qty: 1,   u: 'U',   isoRule: 'align3',    aliases: 'nv3 nv 3 nappe voute', label: 'Armement NV 170-125-N60-80 (NV3)' },
-  { id: 'ARM:NV2',          ord: 43, grp: 'BA',  code: '08-02-07', qty: 1,   u: 'U',   isoRule: 'align3',    aliases: 'nv2 nv 2 nappe voute', label: 'Armement NV 170-125-N70-80-C70 (NV2)' },
-  { id: 'ARM:NV1',          ord: 44, grp: 'ALL', code: '08-02-08', qty: 1,   u: 'U',   isoRule: 'align3',    aliases: 'nv1 nv 1 nappe voute', label: 'Armement NV 225-115 (NV1)' },
-  // Armements H170 / H100 UPN (ORD 45..47) -> VBA zlar_AfterUpdate Else: 6x Ancrage
-  { id: 'ARM:H170',         ord: 45, grp: 'BA',  code: '08-02-09', qty: 1,   u: 'U',   isoRule: 'ancr6',     aliases: 'h170 upn nappe horizontale', label: 'Armement H170 UPN' },
-  { id: 'ARM:H170M',        ord: 46, grp: 'BA',  code: '08-02-10', qty: 1,   u: 'U',   isoRule: 'ancr6',     aliases: 'h170 upn moise nappe horizontale', label: 'Armement H170 UPN moisé' },
-  { id: 'ARM:H100',         ord: 47, grp: 'BA',  code: '08-02-11', qty: 1,   u: 'U',   isoRule: 'ancr6',     aliases: 'h100 upn nappe horizontale', label: 'Armement H100 UPN' },
-  // Armements NA II (NA2 — ORD 50..52) -> VBA zlar_AfterUpdate: 6x Ancrage + 1x Alignement
-  { id: 'ARM:NA2_170_BA',   ord: 51, grp: 'BA',  code: '08-02-15', qty: 117, u: 'Kg',  isoRule: 'ancr6_al1', aliases: 'na2 na 2 na ii 1.70 1,70 double ancrage', label: 'M.M.G : Armement NA II (1,70)' },
-  { id: 'ARM:NA2_170_PYL',  ord: 52, grp: 'PYL', code: '08-02-15', qty: 128, u: 'Kg',  isoRule: 'ancr6_al1', aliases: 'na2 na 2 na ii 1.70 1,70 pylone double ancrage', label: 'M.M.G : Armement NA II (1,70) Pylône' },
-  { id: 'ARM:NA2_130_BA',   ord: 50, grp: 'BA',  code: '08-02-15', qty: 91,  u: 'Kg',  isoRule: 'ancr6_al1', aliases: 'na2 na 2 na ii 1.30 1,30 double ancrage', label: 'M.M.G : Armement NA II (1,30)' },
-  // Poutres d'ancrage (2m..4m — ORD 64..73) -> VBA zlar_AfterUpdate Else: 6x Ancrage
-  { id: 'ARM:POUT_2_BA',    ord: 64, grp: 'BA',  code: '08-02-15', qty: 145, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 2m 2 m ancrage', label: "M.M.G : Poutre d'ancrage (2 m)" },
-  { id: 'ARM:POUT_2_PYL',   ord: 65, grp: 'PYL', code: '08-02-15', qty: 134, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 2m 2 m pylone ancrage', label: "M.M.G : Poutre d'ancrage (2 m) Pylône" },
-  { id: 'ARM:POUT_25_BA',   ord: 66, grp: 'BA',  code: '08-02-15', qty: 187, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 2.5m 2,5m 2.5 m 2,5 m ancrage', label: "M.M.G : Poutre d'ancrage (2,5 m)" },
-  { id: 'ARM:POUT_25_PYL',  ord: 67, grp: 'PYL', code: '08-02-15', qty: 172, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 2.5m 2,5m 2.5 m pylone ancrage', label: "M.M.G : Poutre d'ancrage (2,5 m) Pylône" },
-  { id: 'ARM:POUT_3_BA',    ord: 68, grp: 'BA',  code: '08-02-15', qty: 212, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 3m 3 m ancrage', label: "M.M.G : Poutre d'ancrage (3 m)" },
-  { id: 'ARM:POUT_3_PYL',   ord: 69, grp: 'PYL', code: '08-02-15', qty: 195, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 3m 3 m pylone ancrage', label: "M.M.G : Poutre d'ancrage (3 m) Pylône" },
-  { id: 'ARM:POUT_35_BA',   ord: 70, grp: 'BA',  code: '08-02-15', qty: 250, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 3.5m 3,5m 3.5 m ancrage', label: "M.M.G : Poutre d'ancrage (3,5 m)" },
-  { id: 'ARM:POUT_35_PYL',  ord: 71, grp: 'PYL', code: '08-02-15', qty: 237, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 3.5m 3,5m 3.5 m pylone ancrage', label: "M.M.G : Poutre d'ancrage (3,5 m) Pylône" },
-  { id: 'ARM:POUT_4_BA',    ord: 72, grp: 'BA',  code: '08-02-15', qty: 269, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 4m 4 m ancrage', label: "M.M.G : Poutre d'ancrage (4 m)" },
-  { id: 'ARM:POUT_4_PYL',   ord: 73, grp: 'PYL', code: '08-02-15', qty: 264, u: 'Kg',  isoRule: 'ancr6',     aliases: 'poutre pouttre 4m 4 m pylone ancrage', label: "M.M.G : Poutre d'ancrage (4 m) Pylône" },
-  // Herses d'ancrage (ORD 53, 54, 98) -> VBA zlar_AfterUpdate Else: 6x Ancrage
-  { id: 'ARM:HERSE_ANCR_170_BA',  ord: 98, grp: 'BA',  code: '08-02-15', qty: 83, u: 'Kg', isoRule: 'ancr6', aliases: 'herse ancrage 1.70 1,70', label: "M.M.G : Herse d'ancrage (1,70)" },
-  { id: 'ARM:HERSE_ANCR_130_BA',  ord: 53, grp: 'BA',  code: '08-02-15', qty: 63, u: 'Kg', isoRule: 'ancr6', aliases: 'herse ancrage 1.30 1,30', label: "M.M.G : Herse d'ancrage (1,30)" },
-  { id: 'ARM:HERSE_ANCR_130_PYL', ord: 54, grp: 'PYL', code: '08-02-15', qty: 72, u: 'Kg', isoRule: 'ancr6', aliases: 'herse ancrage 1.30 1,30 pylone', label: "M.M.G : Herse d'ancrage (1,30) Pylône" },
-  // Herses d'arrêt & dérivation (ORD 58..63) -> 3x Ancrage (ou 6x selon VBA, arrêt = 3 phases)
-  { id: 'ARM:HERSE_ARR_130_BA',   ord: 60, grp: 'BA',  code: '08-02-15', qty: 25, u: 'Kg', isoRule: 'ancr6', aliases: 'herse arret 1.30 1,30', label: "M.M.G : Herse d'arrêt (1,30)" },
-  { id: 'ARM:HERSE_ARR_130_PYL',  ord: 61, grp: 'PYL', code: '08-02-15', qty: 47, u: 'Kg', isoRule: 'ancr6', aliases: 'herse arret 1.30 1,30 pylone', label: "M.M.G : Herse d'arrêt (1,30) Pylône" },
-  { id: 'ARM:HERSE_ARR_08_BA',    ord: 58, grp: 'BA',  code: '08-02-15', qty: 16, u: 'Kg', isoRule: 'ancr6', aliases: 'herse arret 0.8 0,8', label: "M.M.G : Herse d'arrêt (0,8)" },
-  { id: 'ARM:HERSE_ARR_08_PYL',   ord: 59, grp: 'PYL', code: '08-02-15', qty: 31, u: 'Kg', isoRule: 'ancr6', aliases: 'herse arret 0.8 0,8 pylone', label: "M.M.G : Herse d'arrêt (0,8) Pylône" },
-  { id: 'ARM:HERSE_DER_130_BA',   ord: 62, grp: 'BA',  code: '08-02-15', qty: 56, u: 'Kg', isoRule: 'ancr6', aliases: 'herse derivation 1.30 1,30', label: "M.M.G : Herse dérivation (1,30)" },
-  { id: 'ARM:HERSE_DER_130_PYL',  ord: 63, grp: 'PYL', code: '08-02-15', qty: 66, u: 'Kg', isoRule: 'ancr6', aliases: 'herse derivation 1.30 1,30 pylone', label: "M.M.G : Herse dérivation (1,30) Pylône" },
-  // Drapeaux & Quinconces 3 bras métalliques (Simp = align3, Envel/Pyl = ancr6 selon VBA zlar_AfterUpdate!)
-  { id: 'ARM:DRAP_S130',    ord: 55, grp: 'BA',  code: '08-02-12', qty: 1, u: 'Jeu', isoRule: 'align3', aliases: 'drapeau drap 3 bras simple 1.30', label: 'Drap. 3-bras métal. Simp. (1,30)' },
-  { id: 'ARM:DRAP_E130',    ord: 56, grp: 'BA',  code: '08-02-13', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'drapeau drap 3 bras enveloppant 1.30', label: 'Drap. 3-bras métal. Envel. (1,30)' },
-  { id: 'ARM:DRAP_P130',    ord: 57, grp: 'PYL', code: '08-02-14', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'drapeau drap 3 bras pylone 1.30', label: 'Drap. 3-bras métal. Pylône (1,30)' },
-  { id: 'ARM:DRAP_S100',    ord: 78, grp: 'BA',  code: '08-02-12', qty: 1, u: 'Jeu', isoRule: 'align3', aliases: 'drapeau drap 3 bras simple 1.00 1m', label: 'Drap. 3-bras métal. Simp. (1,00)' },
-  { id: 'ARM:DRAP_E100',    ord: 79, grp: 'BA',  code: '08-02-13', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'drapeau drap 3 bras enveloppant 1.00 1m', label: 'Drap. 3-bras métal. Envel. (1,00)' },
-  { id: 'ARM:DRAP_P100',    ord: 80, grp: 'PYL', code: '08-02-14', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'drapeau drap 3 bras pylone 1.00 1m', label: 'Drap. 3-bras métal. Pylône (1,00)' },
-  { id: 'ARM:QCE_S130',     ord: 84, grp: 'BA',  code: '08-02-12', qty: 1, u: 'Jeu', isoRule: 'align3', aliases: 'quinconce qce 3 bras simple 1.30', label: 'Qce. 3-bras métal. Simp. (1,30)' },
-  { id: 'ARM:QCE_E130',     ord: 85, grp: 'BA',  code: '08-02-13', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras enveloppant 1.30', label: 'Qce. 3-bras métal. Envel. (1,30)' },
-  { id: 'ARM:QCE_P130',     ord: 86, grp: 'PYL', code: '08-02-14', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras pylone 1.30', label: 'Qce. 3-bras métal. Pylône (1,30)' },
-  { id: 'ARM:QCE_S100',     ord: 95, grp: 'BA',  code: '08-02-12', qty: 1, u: 'Jeu', isoRule: 'align3', aliases: 'quinconce qce 3 bras simple 1m', label: 'Qce. 3-bras métal. Simp. (1 m)' },
-  { id: 'ARM:QCE_E100',     ord: 96, grp: 'BA',  code: '08-02-13', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras enveloppant 1m', label: 'Qce. 3-bras métal. Envel. (1 m)' },
-  { id: 'ARM:QCE_P100',     ord: 97, grp: 'PYL', code: '08-02-14', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras pylone 1m', label: 'Qce. 3-bras métal. Pylône (1 m)' },
-  { id: 'ARM:QCE_S065',     ord: 81, grp: 'BA',  code: '08-02-12', qty: 1, u: 'Jeu', isoRule: 'align3', aliases: 'quinconce qce 3 bras simple 0.65', label: 'Qce. 3-bras métal. Simp. (0,65)' },
-  { id: 'ARM:QCE_E065',     ord: 82, grp: 'BA',  code: '08-02-13', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras enveloppant 0.65', label: 'Qce. 3-bras métal. Envel. (0,65)' },
-  { id: 'ARM:QCE_P065',     ord: 83, grp: 'PYL', code: '08-02-14', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras pylone 0.65', label: 'Qce. 3-bras métal. Pylône (0,65)' },
-  { id: 'ARM:QCE_S260',     ord: 87, grp: 'BA',  code: '08-02-12', qty: 1, u: 'Jeu', isoRule: 'align3', aliases: 'quinconce qce 3 bras simple 2.60', label: 'Qce. 3-bras métal. Simp. (2,60)' },
-  { id: 'ARM:QCE_E260',     ord: 88, grp: 'BA',  code: '08-02-13', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras enveloppant 2.60', label: 'Qce. 3-bras métal. Envel. (2,60)' },
-  { id: 'ARM:QCE_P260',     ord: 89, grp: 'PYL', code: '08-02-14', qty: 1, u: 'Jeu', isoRule: 'ancr6',  aliases: 'quinconce qce 3 bras pylone 2.60', label: 'Qce. 3-bras métal. Pylône (2,60)' },
-  // Sous-Fût (ORD 48, 49, 90, 91) -> VBA Else: 6x Ancrage
-  { id: 'ARM:SFUT_130',     ord: 48, grp: 'ALL', code: '08-02-15', qty: 15, u: 'Kg', isoRule: 'ancr6', aliases: 'sfut s/fut sous fut 1.30', label: 'M.M.G : Armement S/Fût (1,30 m)' },
-  { id: 'ARM:SFUT_100',     ord: 90, grp: 'ALL', code: '08-02-15', qty: 15, u: 'Kg', isoRule: 'ancr6', aliases: 'sfut s/fut sous fut 1.00', label: 'M.M.G : Armement S/Fût (1,00 m)' },
-  // Chaises IACM (ORD 74..77 — auto-sélectionnées par ZLIACM_AfterUpdate)
-  { id: 'ARM:CHAISE_BA',    ord: 74, grp: 'BA',  code: '08-02-15', qty: 16,  u: 'Kg', isoRule: null, aliases: 'chaise iacm', label: 'M.M.G : Chaise IACM' },
-  { id: 'ARM:CHAISE_PYL',   ord: 75, grp: 'PYL', code: '08-02-15', qty: 41,  u: 'Kg', isoRule: null, aliases: 'chaise iacm pylone', label: 'M.M.G : Chaise IACM Pylône' },
-  { id: 'ARM:CHAISE_L_BA',  ord: 76, grp: 'BA',  code: '08-02-15', qty: 100, u: 'Kg', isoRule: null, aliases: 'chaise laterale iacm', label: 'M.M.G : Chaise latérale IACM' },
-  { id: 'ARM:CHAISE_L_PYL', ord: 77, grp: 'PYL', code: '08-02-15', qty: 130, u: 'Kg', isoRule: null, aliases: 'chaise laterale iacm pylone', label: 'M.M.G : Chaise latérale IACM Pylône' },
-  // Rétrocompatibilité
-  { id: 'ARM:HERSE83',      ord: 98, grp: 'NONE', code: '08-02-15', qty: 83,  u: 'Kg', isoRule: 'ancr6', aliases: 'herse ancrage', label: "M.M.G : Herse d'ancrage" },
-  { id: 'ARM:POUT105',      ord: 64, grp: 'NONE', code: '08-02-15', qty: 105, u: 'Kg', isoRule: 'ancr6', aliases: 'poutrelle ancrage', label: "M.M.G : Poutrelle d'ancrage" }
-];
 
 /* Logique EXACTE VBA zlar_AfterUpdate() : chaînes d'isolateurs automatiques selon Armement + Câble (N11/N16) + Isolement (24/36 kV) */
 function getAutoIsolatorsForMtArmement(armKey, cabKey, isoKv) {
@@ -13825,302 +14499,6 @@ function appendPiqSheetsToWorkbook(wb) {
 /* ============================================================================
    COMBOBOX DE RECHERCHE INTELLIGENTE MULTI-MOTS SUR TOUTES LES LIGNES
    ============================================================================ */
-const EvCombo = {
-  dd: null,
-  activeSel: null,
-  activeInput: null,
-  activeIdx: -1,
-  boundDoc: false,
-
-  getDropdown() {
-    if (!this.dd) {
-      const dd = document.createElement('div');
-      dd.id = 'ev-ss-global-dropdown';
-      dd.className = 'ev-ss-dropdown';
-      document.body.appendChild(dd);
-      this.dd = dd;
-    }
-    if (!this.boundDoc) {
-      this.boundDoc = true;
-      document.addEventListener('mousedown', (e) => {
-        if (!e.target.closest('.ev-ss-wrap') && !e.target.closest('#ev-ss-global-dropdown')) {
-          this.close(true);
-        }
-      });
-      window.addEventListener('scroll', () => {
-        if (this.activeInput && document.body.contains(this.activeInput)) this.position(this.activeInput);
-      }, true);
-      window.addEventListener('resize', () => {
-        if (this.activeInput && document.body.contains(this.activeInput)) this.position(this.activeInput);
-      });
-    }
-    return this.dd;
-  },
-
-  position(input) {
-    const dd = this.getDropdown();
-    const rect = input.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const maxH = 290;
-    const openUp = spaceBelow < 210 && rect.top > spaceBelow;
-    const width = Math.max(rect.width, 400);
-    const left = Math.min(rect.left, Math.max(8, window.innerWidth - width - 10));
-
-    dd.style.width = `${width}px`;
-    dd.style.left = `${left}px`;
-    if (openUp) {
-      dd.style.top = 'auto';
-      dd.style.bottom = `${window.innerHeight - rect.top + 4}px`;
-      dd.style.maxHeight = `${Math.min(maxH, rect.top - 12)}px`;
-    } else {
-      dd.style.bottom = 'auto';
-      dd.style.top = `${rect.bottom + 4}px`;
-      dd.style.maxHeight = `${Math.min(maxH, spaceBelow - 12)}px`;
-    }
-  },
-
-  close(restoreLabel = false) {
-    if (this.dd) this.dd.classList.remove('open');
-    if (restoreLabel && this.activeSel && document.body.contains(this.activeSel)) {
-      this.sync(this.activeSel);
-    }
-    this.activeSel = null;
-    this.activeInput = null;
-    this.activeIdx = -1;
-  },
-
-  renderList(sel, query, showAll = false) {
-    const dd = this.getDropdown();
-    const q = showAll ? '' : String(query || '').trim();
-    const nativeOpts = [...sel.options];
-
-    const slotMatches = [];
-    for (const o of nativeOpts) {
-      if (o.value === '') {
-        if (!q) slotMatches.push({ value: '', text: o.textContent, isEmpty: true });
-        continue;
-      }
-      if (!q || evalSmartMatch(`${o.textContent} ${o.value} ${o.dataset.s || ""}`, q)) {
-        slotMatches.push({ value: o.value, text: o.textContent, isEmpty: false });
-      }
-    }
-
-    // Complément dans tout le catalogue ARTS uniquement si la ligne n'est pas en mode Flux Guidé Strict
-    let extraMatches = [];
-    const isBtAccSlot = (evalActiveTab === 'bt' && (sel.id === 'ev-slot-acc1' || sel.id === 'ev-slot-acc2'));
-    if (q.length >= 2 && sel.dataset.evStrict !== '1') {
-      const seenKeys = new Set(slotMatches.map(m => m.value));
-      extraMatches = allArts()
-        .filter(a => {
-          if (isBtAccSlot && isMtExcludedFromBtAcc(a)) return false;
-          const k = evalArtKey(a);
-          if (seenKeys.has(k)) return false;
-          return evalSmartMatch(`${a.code || ''} ${a.d2 || ''} ${a.d || ''}`, q);
-        })
-        .slice(0, 40)
-        .map(a => ({
-          value: evalArtKey(a),
-          text: evalArtLabel(a),
-          isExtra: true
-        }));
-    }
-
-    let html = '';
-    if (!slotMatches.length && !extraMatches.length) {
-      html = `<div class="ev-ss-opt empty-opt">Aucun article trouvé pour « ${esc(q)} »</div>`;
-    } else {
-      html += slotMatches.map((m, idx) => {
-        const isSel = m.value && m.value === sel.value;
-        return `<div class="ev-ss-opt ${m.isEmpty ? 'empty-opt' : ''} ${isSel ? 'selected' : ''}" data-val="${esc(m.value)}" data-idx="${idx}">${esc(m.text)}</div>`;
-      }).join('');
-
-      if (extraMatches.length) {
-        html += `<div class="ev-ss-cat">Catalogue complet SRM-TTA (${extraMatches.length}${extraMatches.length === 40 ? '+' : ''})</div>`;
-        html += extraMatches.map((m, idx) => {
-          const gIdx = slotMatches.length + idx;
-          return `<div class="ev-ss-opt" data-val="${esc(m.value)}" data-idx="${gIdx}">${esc(m.text)}</div>`;
-        }).join('');
-      }
-    }
-
-    dd.innerHTML = html;
-    dd.classList.add('open');
-    this.activeIdx = -1;
-
-    dd.querySelectorAll('.ev-ss-opt[data-val]').forEach(optEl => {
-      optEl.addEventListener('mousedown', (e) => {
-        e.preventDefault();
-        this.pick(sel, optEl.dataset.val, optEl.textContent);
-      });
-    });
-  },
-
-  pick(sel, val, label) {
-    if (val && ![...sel.options].some(o => o.value === val)) {
-      const opt = document.createElement('option');
-      opt.value = val;
-      opt.textContent = label || val;
-      sel.appendChild(opt);
-    }
-    sel.value = val;
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-    this.sync(sel);
-    this.close(false);
-  },
-
-  attach(sel) {
-    if (!sel || sel.dataset.evSsInit === '1') return;
-    sel.dataset.evSsInit = '1';
-
-    const wrap = document.createElement('div');
-    wrap.className = 'ev-ss-wrap';
-    sel.parentNode.insertBefore(wrap, sel);
-    wrap.appendChild(sel);
-    sel.classList.add('ev-ss-native');
-
-    const ctrl = document.createElement('div');
-    ctrl.className = 'ev-ss-ctrl';
-    ctrl.innerHTML = `
-      <input type="text" class="ev-ss-input" autocomplete="off" spellcheck="false">
-      <button type="button" class="ev-ss-clear" title="Effacer cette ligne" tabindex="-1">×</button>
-      <button type="button" class="ev-ss-caret" title="Ouvrir la liste complète" tabindex="-1">▾</button>
-    `;
-    wrap.appendChild(ctrl);
-
-    const input = ctrl.querySelector('.ev-ss-input');
-    const clearBtn = ctrl.querySelector('.ev-ss-clear');
-    const caretBtn = ctrl.querySelector('.ev-ss-caret');
-
-    const tryAutoUnlockIfPermitted = () => {
-      if (!sel.disabled) return true;
-      if (typeof sel._evAutoUnlock === 'function') {
-        return !!sel._evAutoUnlock();
-      }
-      return false;
-    };
-
-    const openList = (showAll) => {
-      if (sel.disabled && !tryAutoUnlockIfPermitted()) return;
-      this.activeSel = sel;
-      this.activeInput = input;
-      this.position(input);
-      this.renderList(sel, input.value, showAll);
-      if (showAll && this.dd) {
-        const selOpt = this.dd.querySelector('.ev-ss-opt.selected');
-        if (selOpt) selOpt.scrollIntoView({ block: 'nearest' });
-      }
-    };
-
-    input.addEventListener('focus', () => {
-      if (sel.disabled && !tryAutoUnlockIfPermitted()) return;
-      input.select();
-      openList(true);
-    });
-
-    // Toujours réouvrir la liste complète au clic même si le champ contient déjà une valeur ou a déjà le focus (sans avoir à vider la ligne)
-    input.addEventListener('mousedown', () => {
-      if (sel.disabled) {
-        if (tryAutoUnlockIfPermitted()) {
-          setTimeout(() => { input.focus(); input.select(); openList(true); }, 0);
-        }
-        return;
-      }
-      if (document.activeElement === input) {
-        const dd = this.getDropdown();
-        if (!dd.classList.contains('open') || this.activeSel !== sel) {
-          setTimeout(() => { input.select(); openList(true); }, 0);
-        }
-      }
-    });
-
-    caretBtn.addEventListener('mousedown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (sel.disabled && !tryAutoUnlockIfPermitted()) return;
-      const dd = this.getDropdown();
-      if (dd.classList.contains('open') && this.activeSel === sel) {
-        this.close(true);
-      } else {
-        input.focus();
-        input.select();
-        openList(true);
-      }
-    });
-
-    input.addEventListener('input', () => {
-      if (sel.disabled) return;
-      openList(false);
-    });
-
-    input.addEventListener('keydown', (e) => {
-      const dd = this.getDropdown();
-      const opts = [...dd.querySelectorAll('.ev-ss-opt[data-val]')];
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        if (!dd.classList.contains('open')) openList(true);
-        if (!opts.length) return;
-        this.activeIdx = Math.min(opts.length - 1, this.activeIdx + 1);
-        opts.forEach((o, i) => o.classList.toggle('active', i === this.activeIdx));
-        opts[this.activeIdx]?.scrollIntoView({ block: 'nearest' });
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        if (!opts.length) return;
-        this.activeIdx = Math.max(0, this.activeIdx - 1);
-        opts.forEach((o, i) => o.classList.toggle('active', i === this.activeIdx));
-        opts[this.activeIdx]?.scrollIntoView({ block: 'nearest' });
-      } else if (e.key === 'Enter') {
-        if (dd.classList.contains('open')) {
-          e.preventDefault();
-          const picked = opts[this.activeIdx] || opts.find(o => o.dataset.val) || opts[0];
-          if (picked) this.pick(sel, picked.dataset.val, picked.textContent);
-        }
-      } else if (e.key === 'Escape') {
-        this.close(true);
-        input.blur();
-      }
-    });
-
-    input.addEventListener('blur', () => {
-      setTimeout(() => {
-        if (this.activeSel === sel) this.close(true);
-      }, 150);
-    });
-
-    clearBtn.addEventListener('mousedown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (sel.disabled) return;
-      this.pick(sel, '', '');
-      input.focus();
-    });
-
-    this.sync(sel);
-  },
-
-  sync(sel) {
-    if (!sel) return;
-    if (sel.dataset.evSsInit !== '1') this.attach(sel);
-    const wrap = sel.closest('.ev-ss-wrap');
-    if (!wrap) return;
-    const input = wrap.querySelector('.ev-ss-input');
-    const emptyLabel = sel.options[0]?.textContent || '-- Rechercher / Choisir --';
-    input.placeholder = emptyLabel;
-    input.disabled = !!sel.disabled;
-    wrap.classList.toggle('is-disabled', !!sel.disabled);
-    wrap.classList.toggle('can-auto-unlock', !!sel.disabled && typeof sel._evAutoUnlock === 'function');
-
-    if (sel.value) {
-      const opt = [...sel.options].find(o => o.value === sel.value);
-      input.value = opt ? opt.textContent : sel.value;
-      input.classList.add('has-val');
-      wrap.classList.add('has-val');
-    } else {
-      input.value = '';
-      input.classList.remove('has-val');
-      wrap.classList.remove('has-val');
-    }
-  }
-};
 
 /* ============================================================================
    LISTES D'OPTIONS PAR ONGLET ET PAR SLOT (BASÉES SUR 100% DU CATALOGUE ARTS)
@@ -14144,7 +14522,6 @@ function buildEvalOptsHtml(items, emptyLabel) {
    - Si Dépose ou Transfèrement fixe, le matériel se verrouille sur l'opération
      et restreint dynamiquement les options suivantes (câbles, armements, iso.)
    ============================================================================ */
-const EVAL_WORK_GROUPS = ['sup', 'cab', 'arm', 'acc', 'conn'];
 
 function isEvalDepOrTransKey(rawKey) {
   const k = String(rawKey || '').trim();

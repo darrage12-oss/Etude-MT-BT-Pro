@@ -191,6 +191,7 @@
 
   /* Écrit immédiate du miroir (utilisée aussi en secours si localStorage est plein) */
   function mirrorNow(reason) {
+    if (window.SRM_SUPPRESS_SAVE) return; /* « Supprimer tout » en cours : aucune réécriture */
     if (!idbOk) return;
     if (mirroring) { dirty = true; return; }
     mirroring = true;
@@ -223,6 +224,33 @@
       clearTimeout(mirrorTimer);
       mirrorTimer = setTimeout(function () { mirrorNow(reason); }, 800);
     } catch (e) {}
+  }
+
+  /* ★ Écriture IndexedDB IMMÉDIATE et VÉRIFIÉE (relecture) — utilisée notamment
+     après un import JSON : garantit qu'un import ne vit jamais uniquement en RAM. */
+  function mirrorNowVerified(reason) {
+    var entries;
+    try { entries = collectLs(); } catch (e) { return Promise.resolve({ ok: false, erreur: String((e && e.message) || e) }); }
+    /* l'état vivant (plist en mémoire) prime sur un localStorage en échec de quota */
+    var bundle = { savedAt: Date.now(), reason: String(reason || 'verified'), entries: entries };
+    return idbPut(BUNDLE_KEY, bundle).then(function () {
+      return idbGet(BUNDLE_KEY);
+    }).then(function (relu) {
+      var ok = !!(relu && relu.savedAt === bundle.savedAt);
+      try { console.log('[PERSIST] idb-save (' + bundle.reason + ') : ' + (ok ? 'vérifié ✓' : 'relecture incorrecte ✗')); } catch (e) {}
+      return { ok: ok };
+    }).catch(function (e) {
+      try { console.error('[PERSIST] idb-save ÉCHEC : ' + ((e && e.message) || e)); } catch (e2) {}
+      return { ok: false, erreur: String((e && e.message) || e) };
+    });
+  }
+  function cancelTimers() { try { clearTimeout(mirrorTimer); } catch (e) {} }
+  function maxUpdPlist(json) {
+    try {
+      var l = JSON.parse(json);
+      if (!Array.isArray(l)) return -1;
+      return l.reduce(function (m, x) { return Math.max(m, (x && +x.upd) || 0); }, 0);
+    } catch (e) { return -1; }
   }
 
   /* Restauration : toute clé présente dans la sauvegarde interne mais absente
@@ -287,7 +315,24 @@
             }
           } catch (e) {}
         }
-        mirrorNow('démarrage');
+        /* ★ ANTI-ÉCRASEMENT : si la sauvegarde interne contient un état STRICTEMENT
+           PLUS RÉCENT que localStorage (ex. écriture de secours après quota plein),
+           elle est restaurée AVANT tout miroir — jamais l'inverse. */
+        idbGet(BUNDLE_KEY).then(function (bundle) {
+          var lsVal = null;
+          try { lsVal = localStorage.getItem('srm_tta_etudes_lignes_pro_db'); } catch (e) {}
+          var bVal = bundle && bundle.entries && bundle.entries['srm_tta_etudes_lignes_pro_db'];
+          if (bVal && lsVal !== null && maxUpdPlist(bVal) > maxUpdPlist(lsVal)) {
+            var okw = false;
+            try { localStorage.setItem('srm_tta_etudes_lignes_pro_db', bVal); okw = true; } catch (e) {}
+            log('[PERSIST] load : sauvegarde interne STRICTEMENT plus récente que le stockage local → restauration' + (okw ? '' : ' (écriture locale impossible, nouvelle tentative au prochain démarrage)'));
+            if (!/[?&]idbrestore=/.test(location.search)) {
+              location.replace(location.pathname + '?idbrestore=3' + location.hash);
+            }
+            return;
+          }
+          mirrorNow('démarrage');
+        }).catch(function () { mirrorNow('démarrage'); });
       }
     }).catch(function (e) { warn('Restauration impossible : ' + (e && e.message)); });
   }
@@ -310,6 +355,8 @@
     boot: boot,
     scheduleMirror: scheduleMirror,
     mirrorNow: mirrorNow,
+    mirrorNowVerified: mirrorNowVerified,
+    cancelTimers: cancelTimers,
     restoreIfNeeded: restoreIfNeeded,
     requestPersist: requestPersist,
     wipe: wipe,

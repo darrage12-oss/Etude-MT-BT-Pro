@@ -89,6 +89,7 @@
 
   /* ----- écriture directe dans le fichier lié ----- */
   function writeNow(reason) {
+    if (window.SRM_SUPPRESS_SAVE) return Promise.resolve(false); /* « Supprimer tout » en cours */
     if (!handle || writing) { if (writing) dirty = true; return Promise.resolve(false); }
     writing = true;
     var payload = buildPayload(reason);
@@ -234,6 +235,7 @@
     writeNow: writeNow,
     scheduleWrite: scheduleWrite,
     isLinked: function () { return !!handle; },
+    cancelTimers: function () { try { clearTimeout(writeTimer); } catch (e) {} },
     fileName: function () { return (handle && handle.name) || null; },
     lastError: function () { return lastError; },
     _readFrom: readFrom,

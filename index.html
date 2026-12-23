@@ -47,7 +47,7 @@ window.addEventListener('unhandledrejection', function (e) {
    normal, URLs inchangées (compatibles Service Worker). */
 window.__CBT = (location.protocol === 'file:' || /[?&]repare=/.test(location.search)) ? ('cb=' + Date.now()) : '';
 window.__bu = function (u) { return window.__CBT ? (u + (u.indexOf('?') >= 0 ? '&' : '?') + window.__CBT) : u; };
-  document.write('<link rel="stylesheet" href="' + window.__bu('assets/css/main.css?v=20261222q') + '" onerror="window.__assetFail(&apos;assets/css/main.css&apos;)">');
+  document.write('<link rel="stylesheet" href="' + window.__bu('assets/css/main.css?v=20261222u') + '" onerror="window.__assetFail(&apos;assets/css/main.css&apos;)">');
 </script>
 
 <script>
@@ -168,22 +168,23 @@ document.write([
   'assets/js/vendor/html2canvas.min.js',
   'assets/js/vendor/jspdf.umd.min.js',
   'assets/js/vendor/pdf.min.js',
-  'assets/js/store.js?v=20261222q',
-  'assets/js/fichier.js?v=20261222q',
-  'assets/js/multiuser.js?v=20261222q',
-  'assets/js/pv.js?v=20261222q',
-  'assets/js/app.js?v=20261222q'
+  'assets/js/store.js?v=20261222u',
+  'assets/js/fichier.js?v=20261222u',
+  'assets/js/multiuser.js?v=20261222u',
+  'assets/js/pv.js?v=20261222u',
+  'assets/js/app.js?v=20261222u'
 ].map(function (u) { return '<script src="' + window.__bu(u) + '" onerror="window.__assetFail(&apos;' + u + '&apos;)"><\/script>'; }).join(''));
 </script>
 
 <div id="appHealth" style="position:fixed;right:10px;bottom:10px;z-index:1000002;display:flex;gap:6px;align-items:center;font:11px/1.2 system-ui,Segoe UI,sans-serif;color:#c7d2e4;background:rgba(15,23,42,.85);border:1px solid #33415c;border-radius:8px;padding:5px 8px" title="État de l'application">
   <span id="appVer" title="Version actuellement chargée">v—</span>
+  <span id="persistStat" title="État de la sauvegarde des données" style="opacity:.9">💾 …</span>
   <button type="button" id="appRepair" title="Recharger avec les derniers fichiers (les données sont conservées)" style="cursor:pointer;font:inherit;color:#e2e8f0;background:#223350;border:1px solid #3b4d6e;border-radius:6px;padding:3px 8px">🔧 Réparer</button>
 </div>
 <script>
 (function () {
   var v = document.getElementById('appVer');
-  if (v) v.textContent = 'v20261222q';
+  if (v) v.textContent = 'v20261222u';
   /* Bouton Réparer : rechargement à neuf avec jeton anti-cache (fichiers frais) */
   var btn = document.getElementById('appRepair');
   if (btn) btn.onclick = function () {
