@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+  <g stroke="#1f3350" stroke-opacity="0.055" fill="none" stroke-linecap="round">
+    <!-- Lignes caténaires (4 circuits, style photo) -->
+    <path d="M-50 140 Q 300 205 610 150" stroke-width="2.2"/>
+    <path d="M-50 205 Q 300 265 610 218" stroke-width="1.8"/>
+    <path d="M-50 275 Q 300 330 610 288" stroke-width="1.8"/>
+    <path d="M-50 350 Q 300 398 610 360" stroke-width="1.5"/>
+    <path d="M690 150 Q 1050 235 1650 130" stroke-width="2.2"/>
+    <path d="M690 218 Q 1050 295 1650 200" stroke-width="1.8"/>
+    <path d="M690 288 Q 1050 355 1650 272" stroke-width="1.8"/>
+    <path d="M690 360 Q 1050 415 1650 345" stroke-width="1.5"/>
+    <path d="M240 265 Q 420 300 560 280" stroke-width="1.4"/>
+    <path d="M310 330 Q 440 356 560 345" stroke-width="1.2"/>
+    <!-- Pylône principal (droze, comme la photo) : mât en treillis -->
+    <g stroke-width="2.6">
+      <path d="M650 900 L 630 560 L 636 470 L 620 395 L 640 340 L 626 300"/>
+      <path d="M660 900 L 678 560 L 672 470 L 690 395 L 668 340 L 684 300"/>
+      <path d="M626 300 L 684 300"/>
+      <path d="M598 395 L 712 395 M606 340 L 704 340 M614 470 L 698 470 M620 560 L 692 560"/>
+      <!-- Croix de treillis -->
+      <path d="M632 560 L 676 470 M674 560 L 634 470 M634 470 L 688 395 M686 470 L 636 395 M622 395 L 666 340 M688 395 L 644 340"/>
+      <path d="M636 620 L 676 560 M674 620 L 638 560"/>
+    </g>
+    <!-- Traverses (cross-arms) -->
+    <g stroke-width="2.2">
+      <path d="M540 300 L 770 300 M540 300 L 566 340 M770 300 L 744 340"/>
+      <path d="M555 245 L 755 245 M555 245 L 578 278 M755 245 L 732 278"/>
+      <path d="M572 195 L 738 195 M572 195 L 592 224 M738 195 L 718 224"/>
+      <path d="M545 152 L 765 152 M545 152 L 566 182 M765 152 L 744 182"/>
+    </g>
+    <!-- Pylône moyen (reculant) -->
+    <g stroke-width="1.8">
+      <path d="M300 900 L 296 640 L 302 560 L 292 500 L 302 462"/>
+      <path d="M306 900 L 312 640 L 306 560 L 318 500 L 306 462"/>
+      <path d="M292 500 L 318 500 M296 560 L 314 560 M294 640 L 314 640"/>
+      <path d="M296 640 L 312 560 M312 640 L 296 560 M298 560 L 316 500 M314 560 L 294 500"/>
+      <path d="M258 462 L 352 462 M258 462 L 272 490 M352 462 L 338 490"/>
+      <path d="M266 420 L 344 420 M266 420 L 280 446 M344 420 L 330 446"/>
+    </g>
+    <!-- Pylône lointain -->
+    <g stroke-width="1.3">
+      <path d="M118 900 L 116 740 L 120 690 L 114 650 L 120 626"/>
+      <path d="M122 900 L 126 740 L 122 690 L 130 650 L 122 626"/>
+      <path d="M100 626 L 146 626 M104 596 L 142 596 M110 654 L 138 654 M112 690 L 134 690"/>
+      <path d="M116 740 L 126 690 M126 740 L 116 690"/>
+    </g>
+    <!-- Pylône très lointain -->
+    <g stroke-width="1">
+      <path d="M20 900 L 22 780 L 18 748 L 24 730 M26 900 L 28 780 L 26 748 L 26 730 M12 730 L 38 730 M14 712 L 36 712"/>
+    </g>
+  </g>
+</svg>

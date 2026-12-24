@@ -7167,3 +7167,81 @@ html[data-theme="navy-btp"][data-dark="1"] body #pane input::placeholder {
   opacity: 1 !important;
   font-weight: 500 !important;
 }
+
+/* ===== Libellé « Étude fait Le » : casse naturelle (demande 22/12) ===== */
+.acc-date-box .acc-le {
+  text-transform: none !important;
+  font-size: 11px !important;
+  letter-spacing: 0.02em !important;
+  white-space: nowrap;
+}
+
+/* ===== En-tête : étiquette « Agent chargé de l'affaire » gras & noir au-dessus du nom ;
+        « Étude fait Le » gras en haut, date complète en dessous (demande 22/12) ===== */
+html[data-theme="navy-btp"]:not([data-dark="1"]) .acc-agent-box .acc-agent-lbl,
+.acc-agent-box .acc-agent-lbl {
+  background: transparent !important;
+  border: none !important;
+  color: #000000 !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  text-transform: none !important;
+  letter-spacing: 0.01em !important;
+  text-align: left !important;
+  padding: 0 0 3px !important;
+  display: block !important;
+}
+html[data-theme="navy-btp"][data-dark="1"] .acc-agent-box .acc-agent-lbl {
+  color: #f1f5f9 !important;
+  background: transparent !important;
+  border: none !important;
+}
+/* « Étude fait Le » : en gras en haut, la date complète juste en dessous */
+.acc-date-box {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: center !important;
+  gap: 4px !important;
+}
+html[data-theme="navy-btp"]:not([data-dark="1"]) .acc-date-box .acc-le,
+.acc-date-box .acc-le {
+  color: #000000 !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  text-transform: none !important;
+  letter-spacing: 0.01em !important;
+  text-align: left !important;
+  padding: 0 !important;
+}
+html[data-theme="navy-btp"][data-dark="1"] .acc-date-box .acc-le { color: #f1f5f9 !important; }
+.acc-date-box input[type="date"] { width: 100% !important; }
+.acc-date-box .acc-date-full {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+  text-align: left;
+  text-transform: capitalize;
+}
+html[data-theme="navy-btp"][data-dark="1"] .acc-date-box .acc-date-full { color: #9fb3d1; }
+
+/* ===== Arrière-plan fixe très discret : pylônes + lignes seuls (d'après image fournie) ===== */
+html[data-theme="navy-btp"]:not([data-dark="1"]) body,
+html:not([data-dark="1"]) body {
+  background-image: url("../img/bg-pylones.svg") !important;
+  background-attachment: fixed !important;
+  background-position: center bottom !important;
+  background-size: cover !important;
+  background-repeat: no-repeat !important;
+}
+html[data-theme="navy-btp"][data-dark="1"] body,
+html[data-dark="1"] body {
+  background-image: url("../img/bg-pylones-dark.svg") !important;
+  background-attachment: fixed !important;
+  background-position: center bottom !important;
+  background-size: cover !important;
+  background-repeat: no-repeat !important;
+}
+/* Jamais sur les documents imprimés (PV blanc/noir préservé) */
+@media print {
+  body, html[data-theme="navy-btp"] body { background-image: none !important; }
+}

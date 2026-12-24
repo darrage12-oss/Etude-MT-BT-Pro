@@ -198,6 +198,16 @@ const ETAPES = [
 ];
 
 /* Dossier vierge */
+/* Date complète en toutes lettres : « mardi 22 décembre 2026 » */
+function dateCompleteFR(iso) {
+  try {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return '';
+    const d = new Date(String(iso) + 'T00:00:00');
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  } catch (e) { return ''; }
+}
+
 function blankP(name) {
   return {
     id: uid(),
@@ -4389,7 +4399,7 @@ function paneProjet(el) {
       <div class="acc-hdr-row">
         <div class="acc-doc-ic" aria-hidden="true">📄</div>
         <div class="acc-agent-box">
-          <div class="acc-agent-lbl">Agent Chargé de l'affaire :</div>
+          <div class="acc-agent-lbl">Agent chargé de l'affaire</div>
           <input type="text" data-i="agent" list="accAgentsList" value="${esc(i.agent || 'A. DARRAGE')}" placeholder="Nom de l'agent...">
           <datalist id="accAgentsList">
             <option value="A. DARRAGE"></option>
@@ -4406,8 +4416,9 @@ function paneProjet(el) {
         </div>
 
         <div class="acc-date-box">
-          <span class="acc-le">Le :</span>
+          <span class="acc-le">Étude fait Le</span>
           <input type="date" data-i="date" value="${esc(i.date || '')}">
+          <span class="acc-date-full" id="accDateFull">${esc(dateCompleteFR(i.date))}</span>
         </div>
         <div class="acc-illu" aria-hidden="true"><svg viewBox="0 0 320 74" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8 62 H312" stroke="#CBD5E1" stroke-width="1"/><path d="M14 22 H120" stroke="#0D9488" stroke-width="1.6"/><path d="M14 27 H120" stroke="#0D9488" stroke-width="1.2" opacity=".55"/><rect x="40" y="18" width="7" height="44" rx="1.5" fill="#E2E8F0" stroke="#94A3B8"/><path d="M30 24 H60" stroke="#94A3B8" stroke-width="2.4"/><circle cx="34" cy="22" r="1.8" fill="#94A3B8"/><circle cx="47" cy="22" r="1.8" fill="#94A3B8"/><circle cx="57" cy="22" r="1.8" fill="#94A3B8"/><path d="M120 22 C132 20 142 16 150 15" stroke="#0D9488" stroke-width="1.6"/><path d="M120 27 C132 25 142 21 150 20" stroke="#0D9488" stroke-width="1.2" opacity=".55"/><rect x="150" y="8" width="8" height="54" rx="1.5" fill="#E2E8F0" stroke="#94A3B8"/><path d="M138 15 H172" stroke="#94A3B8" stroke-width="2.4"/><rect x="158" y="26" width="16" height="22" rx="3" fill="#F1F5F9" stroke="#64748B" stroke-width="1.4"/><path d="M162 26 V22 M170 26 V22" stroke="#64748B" stroke-width="1.4"/><path d="M162 48 V52 M170 48 V52" stroke="#64748B" stroke-width="1.2"/><path d="M172 30 C196 34 214 38 232 41" stroke="#64748B" stroke-width="1.6"/><path d="M172 33 C196 37 214 41 232 44" stroke="#64748B" stroke-width="1.2" opacity=".7"/><rect x="232" y="38" width="5" height="24" rx="1.2" fill="#E2E8F0" stroke="#94A3B8"/><path d="M226 41 H243" stroke="#94A3B8" stroke-width="2"/><path d="M240 44 C260 47 276 50 292 52" stroke="#64748B" stroke-width="1.5"/><path d="M240 47 C260 50 276 53 292 55" stroke="#64748B" stroke-width="1.1" opacity=".7"/><rect x="292" y="49" width="4.5" height="13" rx="1.2" fill="#E2E8F0" stroke="#94A3B8"/><text x="14" y="15" font-size="9" fill="#64748B" font-family="Inter,sans-serif" font-weight="600">MT 22 kV</text><text x="132" y="72" font-size="9" fill="#64748B" font-family="Inter,sans-serif" font-weight="600">Poste H61</text><text x="248" y="40" font-size="9" fill="#64748B" font-family="Inter,sans-serif" font-weight="600">BT torsadé</text></svg></div>
       </div>
@@ -4842,6 +4853,10 @@ function paneProjet(el) {
         P.info._manualMtLen = (num(P.info.mtarL) + num(P.info.mtstL) + num(P.info.mtL) + num(P.info.mtHsL) + num(P.info.mtIsL)) > 0;
         if (typeof syncMtStudyOptionsToBord === 'function') syncMtStudyOptionsToBord(P, false);
         refreshMtStudyBadges();
+      }
+      if (x.dataset.i === 'date') {
+        const dEl = document.getElementById('accDateFull');
+        if (dEl) dEl.textContent = dateCompleteFR(x.value);
       }
       if (x.dataset.i === 'matriculePoste') {
         P.info.poste = x.value;
