@@ -2133,6 +2133,7 @@ function newP() {
   P.info.num = next.formatted;
   P.info.refAffaire = next.formatted;
   touch();
+  mode = 'dossier'; /* ★ ouvrir directement le dossier (y compris depuis l'écran vierge) */
   tab = 'projet';
   renderList();
   render();
@@ -4447,8 +4448,8 @@ function paneProjet(el) {
       <div class="acc-group-panel">
         <div class="acc-inline-row">
           <div class="acc-field grow2 nom-client-field" style="width:100%">
-            <span class="acc-lbl">Nom client</span>
-            <input type="text" data-i="destinataire" value="${esc(i.destinataire || '')}" placeholder="Partenaire / Demandeur / Client (3 espaces = 2ème ligne sur la Lettre)">
+            <span class="acc-lbl">Nom client / Partenaire / Demandeur / Client (3 espaces = 2ème ligne sur la Lettre)</span>
+            <textarea data-i="destinataire" rows="2" class="tx2lignes" placeholder="Nom client / Partenaire / Demandeur / Client (3 espaces = 2ème ligne sur la Lettre)">${esc(i.destinataire || '')}</textarea>
           </div>
         </div>
         <div class="acc-inline-row">
@@ -4482,8 +4483,8 @@ function paneProjet(el) {
       <div class="acc-group-panel">
         <div class="acc-inline-row">
           <div class="acc-field grow2" style="width:100%">
-            <span class="acc-lbl">Ouvrage :</span>
-            <input type="text" data-i="objet" id="projObjet" value="${esc(i.objet || '')}" placeholder="Ex: Électrification du Lotissement (Ligne MT In-Site, Poste H61 et Réseau BT)...">
+            <span class="acc-lbl">Ouvrage /Objet</span>
+            <textarea data-i="objet" id="projObjet" rows="2" class="tx2lignes" placeholder="Ex: Électrification du Lotissement (Ligne MT In-Site, Poste H61 et Réseau BT)...">${esc(i.objet || '')}</textarea>
           </div>
         </div>
 
@@ -4813,6 +4814,28 @@ function paneProjet(el) {
 
   
   el.querySelectorAll('[data-i]').forEach(x => {
+    /* ★ Champs 2 lignes (Ouvrage /Objet + Nom client) : la touche Entrée insère
+       3 espaces — convention « 3 espaces = 2ème ligne sur la Lettre » — et jamais
+       de saut de ligne brut qui casserait les documents exportés. */
+    if (x.classList && x.classList.contains('tx2lignes')) {
+      x.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          const a = x.selectionStart, b = x.selectionEnd;
+          x.value = x.value.slice(0, a) + '   ' + x.value.slice(b);
+          x.selectionStart = x.selectionEnd = a + 3;
+          x.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+      /* sécurité : retirer tout saut de ligne résiduel (collage) */
+      x.addEventListener('input', () => {
+        if (/[\r\n]/.test(x.value)) {
+          const pos = x.selectionStart;
+          x.value = x.value.replace(/[\r\n]+/g, '   ');
+          try { x.selectionStart = x.selectionEnd = Math.min(pos, x.value.length); } catch (e) {}
+        }
+      });
+    }
     x.oninput = () => {
       P.info[x.dataset.i] = x.value;
       if (['mtarL', 'mtstL', 'mtL', 'mtHsL', 'mtIsL'].includes(x.dataset.i)) {

@@ -7021,3 +7021,149 @@ html[data-theme] #proTopStrip .top-dyn-r { margin-left: auto !important; }
 .ux-more-panel .ux-more-lab { display:block; padding:5px 8px 3px; font-size:9.5px; font-weight:800; letter-spacing:.08em; color:#64748b; text-transform:uppercase; user-select:none; }
 .ux-more-panel .ux-more-lab.danger { color:#B91C1C; }
 html[data-dark="1"] .ux-more-panel .ux-more-lab { color:#94a3b8; }
+
+/* ===== Champs 2 lignes : Ouvrage /Objet + Nom client / Partenaire (demande 22/12) ===== */
+.acc-field textarea.tx2lignes {
+  min-height: 48px !important;
+  line-height: 1.5 !important;
+  font-family: inherit !important;
+  resize: vertical !important;
+  padding: 6px 9px !important;
+  white-space: pre-wrap;
+}
+html[data-dark="1"] .acc-field textarea.tx2lignes {
+  background: #0f1a2b !important;
+  color: #e2e8f0 !important;
+  border-color: #3b4d6e !important;
+}
+
+/* ===== Champs de saisie : bordure épaisse et foncée, fond gris clair, placeholder très pâle (demande 22/12) ===== */
+/* Thème clair (par défaut) — spécificité renforcée pour vaincre la maquette navy */
+html[data-theme="navy-btp"]:not([data-dark="1"]) input[type="text"],
+html[data-theme="navy-btp"]:not([data-dark="1"]) input[type="number"],
+html[data-theme="navy-btp"]:not([data-dark="1"]) input[type="date"],
+html[data-theme="navy-btp"]:not([data-dark="1"]) input[type="search"],
+html[data-theme="navy-btp"]:not([data-dark="1"]) input[type="password"],
+html[data-theme="navy-btp"]:not([data-dark="1"]) select,
+html[data-theme="navy-btp"]:not([data-dark="1"]) textarea,
+html:not([data-dark="1"]) .acc-field input,
+html:not([data-dark="1"]) .acc-field select,
+html:not([data-dark="1"]) .acc-field textarea,
+html:not([data-dark="1"]) .f input,
+html:not([data-dark="1"]) .f select,
+html:not([data-dark="1"]) .f textarea {
+  background: #edf1f6 !important;
+  border: 2.5px solid #22304a !important;
+  border-radius: 6px !important;
+  color: #0f172a !important;
+}
+html[data-theme="navy-btp"]:not([data-dark="1"]) input::placeholder,
+html[data-theme="navy-btp"]:not([data-dark="1"]) textarea::placeholder,
+html:not([data-dark="1"]) .acc-field input::placeholder,
+html:not([data-dark="1"]) .acc-group-panel input::placeholder,
+html:not([data-dark="1"]) .pane input::placeholder {
+  color: #c9d2dc !important;
+  opacity: 1 !important;
+  font-weight: 400 !important;
+}
+/* Focus visible (accessibilité) */
+html[data-theme="navy-btp"]:not([data-dark="1"]) input[type="text"]:focus,
+html[data-theme="navy-btp"]:not([data-dark="1"]) input[type="number"]:focus,
+html[data-theme="navy-btp"]:not([data-dark="1"]) input[type="date"]:focus,
+html[data-theme="navy-btp"]:not([data-dark="1"]) select:focus,
+html[data-theme="navy-btp"]:not([data-dark="1"]) textarea:focus,
+html:not([data-dark="1"]) .acc-field input:focus,
+html:not([data-dark="1"]) .acc-field textarea:focus {
+  border-color: #0d9488 !important;
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.18) !important;
+  outline: none !important;
+}
+/* Thème sombre conservé : équivalent lisible */
+html[data-theme="navy-btp"][data-dark="1"] input[type="text"],
+html[data-theme="navy-btp"][data-dark="1"] input[type="number"],
+html[data-theme="navy-btp"][data-dark="1"] input[type="date"],
+html[data-theme="navy-btp"][data-dark="1"] input[type="search"],
+html[data-theme="navy-btp"][data-dark="1"] select,
+html[data-theme="navy-btp"][data-dark="1"] textarea {
+  background: #14203a !important;
+  border: 2.5px solid #6b83a6 !important;
+  border-radius: 6px !important;
+  color: #e2e8f0 !important;
+}
+html[data-theme="navy-btp"][data-dark="1"] input::placeholder,
+html[data-theme="navy-btp"][data-dark="1"] textarea::placeholder {
+  color: #4d5f78 !important;
+  opacity: 1 !important;
+  font-weight: 400 !important;
+}
+
+/* ===== Section AFFAIRE : TOUS les champs de saisie harmonisés (demande 22/12, révision 2) =====
+   Bordure bien visible · fond gris PLUS clair · texte par défaut (placeholder) nettement lisible.
+   Spécificité renforcée (body + #main) pour couvrir 100 % des champs, y compris
+   N° Affaire, N° Demande (demande-big), dates, Commune, Douar, champs annexes. */
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main input[type="text"],
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main input[type="number"],
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main input[type="date"],
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main input[type="search"],
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main input[type="password"],
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main select,
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main textarea,
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main .acc-field input,
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main .acc-field select,
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main .acc-field textarea,
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main .pane .acc-field.demande-big input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main .acc-date-box input[type="date"],
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #pane input[type="text"],
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #pane input[type="number"],
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #pane input[type="date"],
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #pane select,
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #pane textarea {
+  background: #f5f7fa !important;
+  border: 2.5px solid #1f3350 !important;
+  border-radius: 6px !important;
+  color: #0f172a !important;
+}
+/* Texte par défaut (placeholder) : suffisamment lisible, nettement distingué de la saisie */
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main input::placeholder,
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main textarea::placeholder,
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #pane input::placeholder,
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #pane textarea::placeholder {
+  color: #7c8ca0 !important;
+  opacity: 1 !important;
+  font-weight: 500 !important;
+}
+/* Focus visible conservé */
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main input[type="text"]:focus,
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main input[type="number"]:focus,
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main input[type="date"]:focus,
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main select:focus,
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #main textarea:focus,
+html[data-theme="navy-btp"]:not([data-dark="1"]) body #pane input[type="text"]:focus {
+  border-color: #0d9488 !important;
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.18) !important;
+  outline: none !important;
+}
+/* Thème sombre : mêmes garanties (fond plus clair qu'avant dans le sombre, bordure visible, placeholder lisible) */
+html[data-theme="navy-btp"][data-dark="1"] body #main input[type="text"],
+html[data-theme="navy-btp"][data-dark="1"] body #main input[type="number"],
+html[data-theme="navy-btp"][data-dark="1"] body #main input[type="date"],
+html[data-theme="navy-btp"][data-dark="1"] body #main input[type="search"],
+html[data-theme="navy-btp"][data-dark="1"] body #main select,
+html[data-theme="navy-btp"][data-dark="1"] body #main textarea,
+html[data-theme="navy-btp"][data-dark="1"] body #pane input[type="text"],
+html[data-theme="navy-btp"][data-dark="1"] body #pane input[type="number"],
+html[data-theme="navy-btp"][data-dark="1"] body #pane input[type="date"],
+html[data-theme="navy-btp"][data-dark="1"] body #pane select,
+html[data-theme="navy-btp"][data-dark="1"] body #pane textarea {
+  background: #1a2740 !important;
+  border: 2.5px solid #7e97ba !important;
+  border-radius: 6px !important;
+  color: #e2e8f0 !important;
+}
+html[data-theme="navy-btp"][data-dark="1"] body #main input::placeholder,
+html[data-theme="navy-btp"][data-dark="1"] body #main textarea::placeholder,
+html[data-theme="navy-btp"][data-dark="1"] body #pane input::placeholder {
+  color: #8fa3ba !important;
+  opacity: 1 !important;
+  font-weight: 500 !important;
+}
