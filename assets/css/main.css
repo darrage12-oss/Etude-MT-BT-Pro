@@ -7245,3 +7245,50 @@ html[data-dark="1"] body {
 @media print {
   body, html[data-theme="navy-btp"] body { background-image: none !important; }
 }
+
+/* ===== Liste déroulante avec recherche — champ Commune (demande 24/12) ===== */
+.combo-commune-list {
+  position: absolute;
+  left: 0; right: 0; top: 100%;
+  margin-top: 4px;
+  background: #ffffff;
+  border: 2px solid #1f3350;
+  border-radius: 8px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.18);
+  max-height: 230px;
+  overflow-y: auto;
+  z-index: 60;
+}
+.combo-commune-item {
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  cursor: pointer;
+  border-bottom: 1px solid #eef2f7;
+}
+.combo-commune-item:last-child { border-bottom: none; }
+.combo-commune-item:hover, .combo-commune-item.act {
+  background: #e6f4f1;
+  color: #0b3f3a;
+}
+.combo-commune-empty {
+  padding: 9px 12px;
+  font-size: 12px;
+  font-style: italic;
+  color: #7c8ca0;
+}
+html[data-theme="navy-btp"][data-dark="1"] .combo-commune-list {
+  background: #14203a;
+  border-color: #7e97ba;
+}
+html[data-theme="navy-btp"][data-dark="1"] .combo-commune-item {
+  color: #e2e8f0;
+  border-bottom-color: #223350;
+}
+html[data-theme="navy-btp"][data-dark="1"] .combo-commune-item:hover,
+html[data-theme="navy-btp"][data-dark="1"] .combo-commune-item.act {
+  background: #0d3f3a;
+  color: #d7f3ee;
+}
+html[data-theme="navy-btp"][data-dark="1"] .combo-commune-empty { color: #8fa3ba; }

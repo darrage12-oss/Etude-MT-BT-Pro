@@ -208,6 +208,69 @@ function dateCompleteFR(iso) {
   } catch (e) { return ''; }
 }
 
+/* Communes de la Province d'Ouezzane — liste officielle fournie (22/12→24/12) */
+const COMMUNES_OUEZZANE = [
+  'Ouezzane', 'Aïn Beïda', 'Asjen', 'Bni Quolla', 'Brikcha', 'Kalaat Bouqorra',
+  'Lamjaara', 'Masmouda', 'Mokrisset', 'Mzefroune', 'Ounnana', 'Sidi Ahmed Cherif',
+  'Sidi Bousber', 'Sidi Redouane', 'Teroual', 'Zghira', 'Zoumi'
+];
+
+/* ★ Liste déroulante avec recherche pour le champ Commune :
+   filtre la liste au fur et à mesure de la frappe (insensible aux accents),
+   navigation clavier, et la saisie libre reste conservée telle quelle (aucune perte). */
+function wireCommuneCombo() {
+  const inp = document.getElementById('inpCommune');
+  const box = document.getElementById('comboCommuneList');
+  if (!inp || !box || inp.__comboWired) return;
+  inp.__comboWired = true;
+  const NORM = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  let ouvert = false, idx = -1, enChoix = false;
+  const fermer = () => { box.hidden = true; ouvert = false; idx = -1; };
+  const choisir = v => {
+    enChoix = true; /* évite que l'événement input rouvre la liste */
+    inp.value = v;
+    fermer();
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+    enChoix = false;
+  };
+  const rendre = filtre => {
+    const f = NORM(filtre);
+    const vis = COMMUNES_OUEZZANE
+      .filter(c => !f || NORM(c).indexOf(f) >= 0)
+      .sort((a, b) => (NORM(b).indexOf(f) === 0) - (NORM(a).indexOf(f) === 0)); /* début de nom d'abord */
+    if (idx >= vis.length) idx = vis.length - 1;
+    box.innerHTML = vis.length
+      ? vis.map((c, k) => `<div class="combo-commune-item${k === idx ? ' act' : ''}" data-v="${esc(c)}">📍 ${esc(c)}</div>`).join('')
+      : `<div class="combo-commune-empty">Aucune commune correspondante — « ${esc(filtre || '')} » sera conservée telle quelle</div>`;
+    box.hidden = false; ouvert = true;
+    box.querySelectorAll('.combo-commune-item').forEach(it => {
+      it.onmousedown = ev => { ev.preventDefault(); choisir(it.getAttribute('data-v')); };
+    });
+  };
+  inp.addEventListener('focus', () => { idx = -1; rendre(inp.value); try { inp.select(); } catch (e) {} });
+  inp.addEventListener('input', () => { if (enChoix) return; idx = -1; rendre(inp.value); });
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      if (!ouvert) { rendre(inp.value); return; }
+      const n = box.querySelectorAll('.combo-commune-item').length;
+      if (n) { idx = Math.min(idx + 1, n - 1); rendre(inp.value); const a = box.querySelector('.combo-commune-item.act'); if (a && a.scrollIntoView) a.scrollIntoView({ block: 'nearest' }); }
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      if (!ouvert) { rendre(inp.value); return; }
+      idx = Math.max(idx - 1, 0); rendre(inp.value); const a = box.querySelector('.combo-commune-item.act'); if (a && a.scrollIntoView) a.scrollIntoView({ block: 'nearest' });
+    } else if (ev.key === 'Enter') {
+      if (ouvert) {
+        const its = box.querySelectorAll('.combo-commune-item');
+        if (idx >= 0 && its[idx]) { ev.preventDefault(); choisir(its[idx].getAttribute('data-v')); }
+        else fermer();
+      }
+    } else if (ev.key === 'Escape') { fermer(); }
+  });
+  inp.addEventListener('blur', () => { setTimeout(fermer, 140); });
+}
+
 function blankP(name) {
   return {
     id: uid(),
@@ -3123,6 +3186,8 @@ function supprimerTout() {
 }
 
 function openP(data) {
+  /* ★ Robustesse : accepte aussi bien l'enveloppe {id, name, data:{…}} que l'affaire directe */
+  if (data && data.data && typeof data.data === 'object' && data.data.info) data = data.data;
   {
     const it = plist.find(x => x.id === (data && data.id));
     if (it && window.MU && MU.currentUser() && !MU.isAdmin() && (typeof MU.cloisonEnabled !== 'function' || MU.cloisonEnabled()) && (it.owner || 'admin') !== MU.currentUserId()) {
@@ -3654,7 +3719,7 @@ function render() {
   m.innerHTML = `<div class="card pane" id="pane"></div>`;
 
   try {
-    $('#saveBtn').onclick = () => { saveStorage(); saveCatalogStorage(false); toast('✅ Dossier et Série des Prix enregistrés définitivement'); };
+    const svb = $('#saveBtn'); if (svb) svb.onclick = () => { saveStorage(); saveCatalogStorage(false); toast('✅ Dossier et Série des Prix enregistrés définitivement'); };
     const darkModeBtn = $('#btnDarkMode');
     if (darkModeBtn) darkModeBtn.onclick = () => {
       const isDark = document.documentElement.getAttribute('data-dark') === '1';
@@ -3670,10 +3735,10 @@ function render() {
     };
     const actHdrBtn = $('#actAllAffHeader');
     if (actHdrBtn) actHdrBtn.onclick = () => actualiserToutesLesAffaires(true);
-    $('#xlsx').onclick = exportXlsx;
-    $('#expJ').onclick = exportJson;
-    $('#dupP').onclick = dupP;
-    $('#delP').onclick = askDel;
+    const bx = $('#xlsx'); if (bx) bx.onclick = exportXlsx;
+    const bj = $('#expJ'); if (bj) bj.onclick = exportJson;
+    const bd = $('#dupP'); if (bd) bd.onclick = dupP;
+    const bdl = $('#delP'); if (bdl) bdl.onclick = askDel;
     try { wireLegacyPlusMenu(); } catch (e) {} /* fonctions de l'ancien « + Plus » (menu Options unique) */
     const blf = $('#btnLinkFile'); if (blf) blf.onclick = () => { if (window.SRMFichier) window.SRMFichier.lierFichier(); else toast('⚠️ Module fichier indisponible'); };
 
@@ -4500,9 +4565,10 @@ function paneProjet(el) {
         </div>
 
         <div class="acc-inline-row">
-          <div class="acc-field grow">
+          <div class="acc-field grow combo-commune-wrap" style="position:relative">
             <span class="acc-lbl">Commune :</span>
-            <input type="text" data-i="commune" value="${esc(i.commune || '')}" placeholder="Commune / Municipalité (CT auto)">
+            <input type="text" data-i="commune" id="inpCommune" class="combo-commune-input" autocomplete="off" value="${esc(i.commune || '')}" placeholder="Choisir une commune (taper pour filtrer)…">
+            <div class="combo-commune-list" id="comboCommuneList" hidden></div>
           </div>
           <div class="acc-field" style="width:210px">
             <span class="acc-lbl">Province :</span>
@@ -4891,6 +4957,7 @@ function paneProjet(el) {
       updKpi();
     };
   });
+  try { wireCommuneCombo(); } catch (e) { console.warn('combo commune', e); }
   
   const updateAffaireNum = (seq, yr) => {
     const s = String(seq || '100').trim();
