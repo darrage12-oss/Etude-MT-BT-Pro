@@ -7565,47 +7565,47 @@ function dGarde() {
         </div>
         
         <!-- Tableau 1 : Informations principales du projet -->
-        <table style="width:100%;border-collapse:collapse;margin:25px 0;font-size:13.5px;border:none">
+        <table class="garde-infos" style="width:100%;border-collapse:collapse;margin:25px 0;font-size:13.5px;border:none">
           <tbody>
             <tr>
-              <td style="width:180px;padding:9px 6px;font-weight:800;border-bottom:1px solid #e2e8f0;text-decoration:underline">Objet</td>
-              <td style="width:20px;padding:9px 0;font-weight:800;border-bottom:1px solid #e2e8f0">:</td>
-              <td style="padding:9px 6px;font-weight:600;border-bottom:1px solid #e2e8f0;line-height:1.4">${esc(i.objet || '')}</td>
+              <td style="width:180px;padding:9px 6px;font-weight:800;border-bottom:none">Objet</td>
+              <td style="width:20px;padding:9px 0;font-weight:800;border-bottom:none">:</td>
+              <td style="padding:9px 6px;font-weight:600;border-bottom:none;line-height:1.4">${esc(i.objet || '')}</td>
             </tr>
             ${i.commune ? `<tr>
-              <td style="padding:9px 6px;font-weight:800;border-bottom:1px solid #e2e8f0;text-decoration:underline">Commune</td>
-              <td style="padding:9px 0;font-weight:800;border-bottom:1px solid #e2e8f0">:</td>
-              <td style="padding:9px 6px;font-weight:600;border-bottom:1px solid #e2e8f0">${esc(i.commune)}</td>
+              <td style="padding:9px 6px;font-weight:800;border-bottom:none">Commune</td>
+              <td style="padding:9px 0;font-weight:800;border-bottom:none">:</td>
+              <td style="padding:9px 6px;font-weight:600;border-bottom:none">${esc(i.commune)}</td>
             </tr>` : ''}
             <tr>
-              <td style="padding:9px 6px;font-weight:800;border-bottom:1px solid #e2e8f0;text-decoration:underline">Province</td>
-              <td style="padding:9px 0;font-weight:800;border-bottom:1px solid #e2e8f0">:</td>
-              <td style="padding:9px 6px;font-weight:600;border-bottom:1px solid #e2e8f0">${esc(i.province || '')}</td>
+              <td style="padding:9px 6px;font-weight:800;border-bottom:none">Province</td>
+              <td style="padding:9px 0;font-weight:800;border-bottom:none">:</td>
+              <td style="padding:9px 6px;font-weight:600;border-bottom:none">${esc(i.province || '')}</td>
             </tr>
             <tr>
-              <td style="padding:9px 6px;font-weight:800;border-bottom:1px solid #e2e8f0;text-decoration:underline">Partenaire</td>
-              <td style="padding:9px 0;font-weight:800;border-bottom:1px solid #e2e8f0">:</td>
-              <td style="padding:9px 6px;font-weight:600;border-bottom:1px solid #e2e8f0">${esc(partenaire)}</td>
+              <td style="padding:9px 6px;font-weight:800;border-bottom:none">Partenaire</td>
+              <td style="padding:9px 0;font-weight:800;border-bottom:none">:</td>
+              <td style="padding:9px 6px;font-weight:600;border-bottom:none">${esc(partenaire)}</td>
             </tr>
             <tr>
-              <td style="padding:9px 6px;font-weight:800;border-bottom:1px solid #e2e8f0;text-decoration:underline">Intitulé Partenaire</td>
-              <td style="padding:9px 0;font-weight:800;border-bottom:1px solid #e2e8f0">:</td>
-              <td style="padding:9px 6px;font-weight:600;border-bottom:1px solid #e2e8f0">${esc(intitule)}</td>
+              <td style="padding:9px 6px;font-weight:800;border-bottom:none">Intitulé Partenaire</td>
+              <td style="padding:9px 0;font-weight:800;border-bottom:none">:</td>
+              <td style="padding:9px 6px;font-weight:600;border-bottom:none">${esc(intitule)}</td>
             </tr>
             <tr>
-              <td style="padding:9px 6px;font-weight:800;border-bottom:1px solid #e2e8f0;text-decoration:underline">Adresse Partenaire</td>
-              <td style="padding:9px 0;font-weight:800;border-bottom:1px solid #e2e8f0">:</td>
-              <td style="padding:9px 6px;font-weight:600;border-bottom:1px solid #e2e8f0">${esc(adresse)}</td>
+              <td style="padding:9px 6px;font-weight:800;border-bottom:none">Adresse Partenaire</td>
+              <td style="padding:9px 0;font-weight:800;border-bottom:none">:</td>
+              <td style="padding:9px 6px;font-weight:600;border-bottom:none">${esc(adresse)}</td>
             </tr>
             <tr>
-              <td style="padding:9px 6px;font-weight:800;border-bottom:1px solid #e2e8f0;text-decoration:underline">DATE DE DEMANDE</td>
-              <td style="padding:9px 0;font-weight:800;border-bottom:1px solid #e2e8f0">:</td>
-              <td style="padding:9px 6px;font-weight:600;border-bottom:1px solid #e2e8f0">${esc(dateDemandeVal)}</td>
+              <td style="padding:9px 6px;font-weight:800;border-bottom:none">DATE DE DEMANDE</td>
+              <td style="padding:9px 0;font-weight:800;border-bottom:none">:</td>
+              <td style="padding:9px 6px;font-weight:600;border-bottom:none">${esc(dateDemandeVal)}</td>
             </tr>
             <tr>
-              <td style="padding:9px 6px;font-weight:800;border-bottom:1px solid #e2e8f0;text-decoration:underline">DATE D'ÉTUDE</td>
-              <td style="padding:9px 0;font-weight:800;border-bottom:1px solid #e2e8f0">:</td>
-              <td style="padding:9px 6px;font-weight:600;border-bottom:1px solid #e2e8f0">${esc(dateEtudeVal)}</td>
+              <td style="padding:9px 6px;font-weight:800;border-bottom:none">DATE D'ÉTUDE</td>
+              <td style="padding:9px 0;font-weight:800;border-bottom:none">:</td>
+              <td style="padding:9px 6px;font-weight:600;border-bottom:none">${esc(dateEtudeVal)}</td>
             </tr>
           </tbody>
         </table>
@@ -7746,7 +7746,7 @@ function exSpecial(e, x, total, isPrest) {
 function docBordPdfHeader(titleText = 'BORDEREAU DES PRIX DETAIL ESTIMATIF') {
   const i = P.info || {};
   return `
-    <div style="margin-bottom:8px;color:#000;font-family:Calibri,Arial,sans-serif">
+    <div class="doc-bord-header" style="margin-bottom:8px;color:#000;font-family:Calibri,Arial,sans-serif">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
         <div style="flex:0 0 auto">
           ${renderLogo(68)}
@@ -7790,7 +7790,7 @@ function docBordPdfHeader(titleText = 'BORDEREAU DES PRIX DETAIL ESTIMATIF') {
 function docBordContinuationHeader(titleText = 'BORDEREAU DES PRIX DETAIL ESTIMATIF') {
   const i = P.info || {};
   return `
-    <div style="margin-bottom:8px;color:#000;font-family:Calibri,Arial,sans-serif">
+    <div class="doc-bord-header" style="margin-bottom:8px;color:#000;font-family:Calibri,Arial,sans-serif">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
         <div style="flex:0 0 auto">
           ${renderLogo(64)}
@@ -8245,7 +8245,7 @@ function dLettre() {
         </p>
         
         <div style="margin-top:32px;margin-bottom:135px">
-          <table style="width:100%;border:none;border-collapse:collapse">
+          <table class="lettre-sig" style="width:100%;border:none;border-collapse:collapse">
             <tbody>
               <tr style="border:none">
                 <td style="width:50%;border:none;vertical-align:top;font-size:13px;padding-left:6px;color:#000">

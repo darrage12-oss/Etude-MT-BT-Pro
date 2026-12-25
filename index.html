@@ -47,7 +47,7 @@ window.addEventListener('unhandledrejection', function (e) {
    normal, URLs inchangées (compatibles Service Worker). */
 window.__CBT = (location.protocol === 'file:' || /[?&]repare=/.test(location.search)) ? ('cb=' + Date.now()) : '';
 window.__bu = function (u) { return window.__CBT ? (u + (u.indexOf('?') >= 0 ? '&' : '?') + window.__CBT) : u; };
-  document.write('<link rel="stylesheet" href="' + window.__bu('assets/css/main.css?v=20261225a') + '" onerror="window.__assetFail(&apos;assets/css/main.css&apos;)">');
+  document.write('<link rel="stylesheet" href="' + window.__bu('assets/css/main.css?v=20261225d') + '" onerror="window.__assetFail(&apos;assets/css/main.css&apos;)">');
 </script>
 
 <script>
@@ -168,11 +168,11 @@ document.write([
   'assets/js/vendor/html2canvas.min.js',
   'assets/js/vendor/jspdf.umd.min.js',
   'assets/js/vendor/pdf.min.js',
-  'assets/js/store.js?v=20261225a',
-  'assets/js/fichier.js?v=20261225a',
-  'assets/js/multiuser.js?v=20261225a',
-  'assets/js/pv.js?v=20261225a',
-  'assets/js/app.js?v=20261225a'
+  'assets/js/store.js?v=20261225d',
+  'assets/js/fichier.js?v=20261225d',
+  'assets/js/multiuser.js?v=20261225d',
+  'assets/js/pv.js?v=20261225d',
+  'assets/js/app.js?v=20261225d'
 ].map(function (u) { return '<script src="' + window.__bu(u) + '" onerror="window.__assetFail(&apos;' + u + '&apos;)"><\/script>'; }).join(''));
 </script>
 
@@ -184,7 +184,7 @@ document.write([
 <script>
 (function () {
   var v = document.getElementById('appVer');
-  if (v) v.textContent = 'v20261225a';
+  if (v) v.textContent = 'v20261225d';
   /* Bouton Réparer : rechargement à neuf avec jeton anti-cache (fichiers frais) */
   var btn = document.getElementById('appRepair');
   if (btn) btn.onclick = function () {
