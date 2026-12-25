@@ -3103,6 +3103,24 @@ function sanitizeAffaireData(data, fallbackName) {
   out.doc = doc;
   /* bord : tableau garanti, lignes validées (lignes nulles/invalides écartées) */
   out.bord = (Array.isArray(clean.bord) ? clean.bord : []).map(sanitizeBordRow).filter(Boolean);
+  /* ★ Lignes générées automatiquement par l'Évaluation (_fromPiq) : 36-02-26 -> 36-02-28
+     (même quantité ; désignation, consistence, unité et prix de l'article 36-02-28 de la Série des Prix).
+     Les lignes saisies manuellement ne sont pas modifiées. */
+  try {
+    const art128 = allArts().find(a => String((a && a.code) || '').trim() === '36-02-28');
+    if (art128) {
+      out.bord.forEach(l => {
+        if (l && l._fromPiq && String(l.code || '').trim() === '36-02-26') {
+          l.code = '36-02-28';
+          l.d = art128.d || art128.d2 || l.d;
+          l.c = art128.c || l.c;
+          l.u = art128.u || l.u;
+          l.pu = num(art128.p);
+          if (art128._uid) l.catUid = art128._uid;
+        }
+      });
+    }
+  } catch (e) {}
   /* prest : objet garanti */
   if (!clean.prest || typeof clean.prest !== 'object' || Array.isArray(clean.prest)) out.prest = base.prest;
   return out;
@@ -13308,6 +13326,25 @@ function ensureEvalState(targetP) {
   ev._syncedCarnetId = activeCarnet.id;
   ev.tabs = activeCarnet.tabs;
   ev.isolement = activeCarnet.isolement;
+  /* ★ Connecteurs automatiques : l'article 36-02-26 (connecteur double dérivation branchement)
+     est remplacé par 36-02-28 (connecteur simple dérivation EP 1,5-25) dans les emplacements
+     conn1/conn2 des évaluations existantes — quantités conservées, aucune autre ligne touchée. */
+  try {
+    (ev.carnets || []).forEach(car => {
+      Object.values((car && car.tabs) || {}).forEach(tb => {
+        ((tb && tb.rows) || []).forEach(r => {
+          if (!r || !r.slots) return;
+          ['conn1', 'conn2'].forEach(sk => {
+            const sl = r.slots[sk];
+            if (sl && String(sl.key || '').trim() === 'CODE:36-02-26') {
+              sl.key = 'CODE:36-02-28';
+              if (!(Number(sl.q) > 0)) sl.q = 2;
+            }
+          });
+        });
+      });
+    });
+  } catch (e) {}
   return ev;
 }
 
