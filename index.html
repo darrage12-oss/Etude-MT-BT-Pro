@@ -47,7 +47,7 @@ window.addEventListener('unhandledrejection', function (e) {
    normal, URLs inchangées (compatibles Service Worker). */
 window.__CBT = (location.protocol === 'file:' || /[?&]repare=/.test(location.search)) ? ('cb=' + Date.now()) : '';
 window.__bu = function (u) { return window.__CBT ? (u + (u.indexOf('?') >= 0 ? '&' : '?') + window.__CBT) : u; };
-  document.write('<link rel="stylesheet" href="' + window.__bu('assets/css/main.css?v=20261225d') + '" onerror="window.__assetFail(&apos;assets/css/main.css&apos;)">');
+  document.write('<link rel="stylesheet" href="' + window.__bu('assets/css/main.css?v=20261225p') + '" onerror="window.__assetFail(&apos;assets/css/main.css&apos;)">');
 </script>
 
 <script>
@@ -122,8 +122,10 @@ window.addEventListener('error', function (e) {
   </div>
   <div class="side-sub">SRM Tanger-Tétouan-Al Hoceima · <b>🏛️ DP Ouezzane</b></div>
   <div class="side-author" title="Utilisateur connecté">Préparateur : <b id="sidePrepName">A. DARRAGE</b></div>
+  <button class="pro-top-btn gold side-newbtn" id="newP" title="Créer une nouvelle affaire vierge">+ Nouvelle affaire</button>
 
   <div class="side-sec">🧭 Navigation</div>
+  <button class="side-navselect" id="goAff" title="Ouvrir la liste et sélection des affaires">Sélectionner une affaire</button>
   <div class="tabs side-tabs" id="sideTabs"></div>
   <div class="side-arrows">
     <button type="button" class="btn sm" id="btnNavRetour" title="Étape précédente">← Retour</button>
@@ -133,10 +135,6 @@ window.addEventListener('error', function (e) {
 
   <div class="side-sec">🗂️ Gestion des affaires</div>
   <select id="sideAffSel" class="side-aff-sel" title="Sélectionner et ouvrir directement une affaire"></select>
-  <div class="side-btns">
-    <button class="pro-top-btn portal" id="goAff" title="Ouvrir la liste et sélection des affaires">📂 Sélectionner une affaire</button>
-    <button class="pro-top-btn gold" id="newP" title="Créer une nouvelle affaire vierge">➕ Nouvelle affaire</button>
-  </div>
   <div class="side-foot">
     <b>SRM-TTA</b> — Direction Provinciale d'Ouezzane<br>
     Préparateur de l'application : <b style="color:var(--brand)">A. DARRAGE</b>
@@ -168,11 +166,11 @@ document.write([
   'assets/js/vendor/html2canvas.min.js',
   'assets/js/vendor/jspdf.umd.min.js',
   'assets/js/vendor/pdf.min.js',
-  'assets/js/store.js?v=20261225d',
-  'assets/js/fichier.js?v=20261225d',
-  'assets/js/multiuser.js?v=20261225d',
-  'assets/js/pv.js?v=20261225d',
-  'assets/js/app.js?v=20261225d'
+  'assets/js/store.js?v=20261225p',
+  'assets/js/fichier.js?v=20261225p',
+  'assets/js/multiuser.js?v=20261225p',
+  'assets/js/pv.js?v=20261225p',
+  'assets/js/app.js?v=20261225p'
 ].map(function (u) { return '<script src="' + window.__bu(u) + '" onerror="window.__assetFail(&apos;' + u + '&apos;)"><\/script>'; }).join(''));
 </script>
 
@@ -184,7 +182,7 @@ document.write([
 <script>
 (function () {
   var v = document.getElementById('appVer');
-  if (v) v.textContent = 'v20261225d';
+  if (v) v.textContent = 'v20261225p';
   /* Bouton Réparer : rechargement à neuf avec jeton anti-cache (fichiers frais) */
   var btn = document.getElementById('appRepair');
   if (btn) btn.onclick = function () {

@@ -3367,7 +3367,7 @@ function renderHeader() {
     <div class="top-sep"></div>
     <div class="top-aff">
       <span class="top-aff-num" id="topAffNum">${esc(numAff)}</span>
-      <span class="top-aff-title" id="topAffTitle" title="${esc(P.info.objet || P.name)}">⚡ ${esc(P.info.objet || P.name)}</span>
+      <span class="top-aff-title" id="topAffTitle" title="${esc(P.info.objet || P.name)}">Objet de l'Affaire : ${esc(P.info.objet || P.name)}</span>
       <span class="pill gold" style="padding:1px 8px;font-size:11px;white-space:nowrap">${esc(typeAff)}</span>
       <span class="pill green" style="padding:1px 8px;font-size:11px;white-space:nowrap">${esc(P.info.statut || 'En étude')}</span>
     </div>`,
@@ -3492,7 +3492,7 @@ function updKpi() {
   const tN = document.querySelector('#topAffNum');
   if (tN && P && P.info) tN.textContent = P.info.num || 'SET/DPO/...';
   const tT = document.querySelector('#topAffTitle');
-  if (tT && P) { tT.textContent = '⚡ ' + (P.name || (P.info && P.info.objet) || ''); tT.title = P.name || (P.info && P.info.objet) || ''; }
+  if (tT && P) { tT.textContent = "Objet de l'Affaire : " + ((P.info && P.info.objet) || P.name || ''); tT.title = (P.info && P.info.objet) || P.name || ''; }
 
   const kHT = $('#kHT'); if (kHT) kHT.textContent = fmt(e.worksTtc) + ' DH';
   const kPR = $('#kPR'); if (kPR) kPR.textContent = fmt(e.pttc) + ' DH';
@@ -3517,6 +3517,7 @@ function renderSideNav() {
   const piqCnt = (P && P.info && typeof countTotalPiqSupports === 'function') ? countTotalPiqSupports(P) : 0;
   const tabs = [
     ['projet', '1', 'Affaire', 0, 'Projet & Données techniques'],
+    ['origine', '1b', 'Origine électrique', 0, 'Origine électrique, Matricule Poste & Suivi'],
     ['piq', '2', 'Piquetage', piqCnt, 'Évaluation des Travaux & Carnet de Piquetage'],
     ['bord', '3', 'Bordereau', 0, 'Bordereau des prix & Devis'],
     ['prest', '4', 'Prestations', 0, 'Prestations SRM-TTA'],
@@ -3529,6 +3530,7 @@ function renderSideNav() {
   const curTabIdx = Math.max(0, tabs.findIndex(t => t[0] === tab));
   const NAV_ICONS = {
     projet: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+    origine: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>',
     piq: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.2-7-11a7 7 0 0 1 14 0c0 5.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>',
     bord: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="18" r="1" fill="currentColor" stroke="none"/></svg>',
     prest: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-2.4 2.6-2.6z"/></svg>',
@@ -3761,7 +3763,7 @@ function render() {
     const blf = $('#btnLinkFile'); if (blf) blf.onclick = () => { if (window.SRMFichier) window.SRMFichier.lierFichier(); else toast('⚠️ Module fichier indisponible'); };
 
     const paneEl = $('#pane');
-    if (tab === 'projet') paneProjet(paneEl);
+    if (tab === 'projet' || tab === 'origine') paneProjet(paneEl);
     else if (tab === 'piq') panePiq(paneEl);
     else if (tab === 'bord') paneBord(paneEl);
     else if (tab === 'prest') panePrest(paneEl);
@@ -3771,7 +3773,9 @@ function render() {
     else if (tab === 'recol') paneRecol(paneEl);
 
     // Section Affaire : vue unique & globale — KPI en tête + sections en grille 2 colonnes
-    if (tab === 'projet') {
+    paneEl.classList.remove('affaire-mode-affaire', 'affaire-mode-origine');
+    if (tab === 'projet' || tab === 'origine') {
+      paneEl.classList.add(tab === 'origine' ? 'affaire-mode-origine' : 'affaire-mode-affaire');
       paneEl.insertAdjacentHTML('afterbegin', renderKpiStrip());
       groupAccSections(paneEl);
     }
@@ -4507,7 +4511,7 @@ function paneProjet(el) {
       </div>
 
       <!-- Barre N° Affaire Officiel SET/DPO/[N°]/[Année] & Références -->
-      <div class="acc-block-kicker"><span class="kick-num">01</span><span class="kick-txt">Identification — N° Affaire & Références</span><span class="kick-dot"></span></div>
+      <div class="acc-block-kicker"><span class="kick-num">01</span><span class="kick-txt">Identification & Références</span><span class="kick-dot"></span></div>
       <div class="acc-group-panel" style="background:#eef4fa">
         <div class="acc-inline-row">
           <div class="acc-field">
@@ -4538,7 +4542,7 @@ function paneProjet(el) {
       </div>
 
       <!-- Bloc 1 : Nom client, Tél, Fax, Adresse, Ville -->
-      <div class="acc-block-kicker"><span class="kick-num">02</span><span class="kick-txt">Informations client</span><span class="kick-dot"></span></div>
+      <div class="acc-block-kicker"><span class="kick-num">02</span><span class="kick-txt">Informations Client</span><span class="kick-dot"></span></div>
       <div class="acc-group-panel">
         <div class="acc-inline-row">
           <div class="acc-field grow2 nom-client-field" style="width:100%">
@@ -4573,7 +4577,7 @@ function paneProjet(el) {
       </div>
 
       <!-- Bloc 2 : Ouvrage, Commune, Province, Type Affaire + Filet rouge + Poste, Puiss, Nb PT, Longueurs (m) -->
-      <div class="acc-block-kicker"><span class="kick-num">03</span><span class="kick-txt">Données techniques — Ouvrage, Réseau & Isolement</span><span class="kick-dot"></span></div>
+      <div class="acc-block-kicker"><span class="kick-num">03</span><span class="kick-txt">Ouvrage & Données Techniques</span><span class="kick-dot"></span></div>
       <div class="acc-group-panel">
         <div class="acc-inline-row">
           <div class="acc-field grow2" style="width:100%">
@@ -4711,9 +4715,9 @@ function paneProjet(el) {
     </details>` : ''}
 
     <!-- Données techniques complémentaires, Message client & Suivi (100% des champs existants préservés) -->
-    <details class="acc-extra-details ux-acc" data-acc="origine">
+    <details class="acc-extra-details ux-acc" data-acc="origine" open>
       <summary>
-        <span>⚙️ Origine électrique, Matricule Poste, Message client & Suivi financier (toutes vos données conservées)</span>
+        <span>⚙️ Origine électrique, Matricule Poste & Suivi</span>
         <span class="ux-acc-hint">cliquer pour modifier</span>
       </summary>
       <div style="margin-top:12px">
@@ -6834,8 +6838,8 @@ function paneDocs(el) {
     </div>
     
     <!-- Paramètres de la lettre et des documents -->
-    <details open style="margin-bottom:14px">
-      <summary>⚙️ Paramètres de la Lettre (Ville, Civilité, Signataire sur Prestations, Logo)</summary>
+    <details style="margin-bottom:14px">
+      <summary style="cursor:pointer" title="Cliquer pour afficher / masquer les paramètres de la lettre">⚙️ Paramètres de la Lettre (Ville, Civilité, Signataire sur Prestations, Logo)</summary>
       <div class="in grid2" style="background:#f8fafc;padding:12px;border-radius:6px">
         <label class="f">
           Ville d'émission (Lettre)
@@ -6964,6 +6968,32 @@ function paneDocs(el) {
     if (fn && prevEl) {
       try {
         prevEl.innerHTML = fn();
+        // Apercu Documents uniquement : titres CARNET + logo SRM-TTA (exports DOCFN inchanges)
+        try {
+          if (docSub === 'carnet') {
+            prevEl.querySelectorAll('.carnet-sheet-title').forEach(t => {
+              const h2 = t.querySelector('h2');
+              if (!h2) return;
+              h2.textContent = h2.textContent.replace('FEUILLE DE PIQUETAGE', 'CARNET DE PIQUETAGE');
+              if (!t.querySelector('img') && typeof LOGO !== 'undefined' && LOGO) {
+                const im = document.createElement('img');
+                im.src = LOGO; im.alt = 'SRM-TTA';
+                im.style.cssText = 'height:48px;width:auto;object-fit:contain;display:block;margin:0 auto 5px';
+                t.insertBefore(im, h2);
+              }
+            });
+          } else if (docSub === 'lettre') {
+            const paper0 = prevEl.querySelector('.paper');
+            if (paper0 && !paper0.querySelector('img[alt="SRM-TTA"]') && typeof LOGO !== 'undefined' && LOGO) {
+              const wrap0 = document.createElement('div');
+              const im0 = document.createElement('img');
+              im0.src = LOGO; im0.alt = 'SRM-TTA';
+              im0.style.cssText = 'height:60px;width:auto;max-width:240px;object-fit:contain;display:block';
+              wrap0.appendChild(im0);
+              paper0.insertBefore(wrap0, paper0.firstChild);
+            }
+          }
+        } catch (e) { console.warn('Apercu logo:', e); }
         fitRapportToOnePage(prevEl);
         prevEl.querySelectorAll('[data-setcb]').forEach(item => {
           item.onclick = () => {
@@ -12118,8 +12148,8 @@ document.addEventListener('click', (ev) => {
 })();
 
 try {
-  // ★ Design System SRM-TTA : clair par défaut ; srm_dark_v1 = 'on' → mode sombre conservé
-  if (localStorage.getItem('srm_dark_v1') === 'on') document.documentElement.setAttribute('data-dark', '1');
+  // ★ Design System SRM-TTA ardoise : sombre par défaut (maquette de référence) ; srm_dark_v1 = 'off' → mode clair conservé
+  if (localStorage.getItem('srm_dark_v1') !== 'off') document.documentElement.setAttribute('data-dark', '1');
   else document.documentElement.removeAttribute('data-dark');
   loadCatalogStorage();
   loadStorage();
@@ -14484,7 +14514,7 @@ function paginateCarnetExp(exp) {
 
 function renderOfficialCarnetPaperHtml(exp, feuilleIdx, totalFeuilles, interactive = false, customTitle = null) {
   const i = (P && P.info) || {};
-  const sheetTitle = customTitle || 'FEUILLE DE PIQUETAGE';
+  const sheetTitle = customTitle || (interactive ? 'CARNET DE PIQUETAGE' : 'FEUILLE DE PIQUETAGE');
   const dtStr = fd(i.date) || new Date().toLocaleDateString('fr-FR');
   const numIntervention = i.demande || i.devis || i.num || '';
   const pages = paginateCarnetExp(exp);
@@ -14506,6 +14536,7 @@ function renderOfficialCarnetPaperHtml(exp, feuilleIdx, totalFeuilles, interacti
               <div>Département Études et Travaux</div>
             </div>
             <div class="carnet-sheet-title">
+              ${interactive && typeof LOGO !== 'undefined' && LOGO ? `<img src="${LOGO}" alt="SRM-TTA" style="height:48px;width:auto;object-fit:contain;display:block;margin:0 auto 5px">` : ''}
               <h2>${isCumul ? sheetTitle + ' — RÉCAPITULATIF CUMULÉ' : sheetTitle}</h2>
               <div style="font-size:12px;font-weight:600">
                 ${exp.showCarnetBadge ? `<span style="display:inline-block;padding:1px 8px;margin-right:8px;border:1px solid #000;border-radius:3px;font-weight:800;background:${isCumul ? '#dbeafe' : '#f8fafc'}">${esc(exp.carnetBadge)}</span>` : ''}Feuille N° : &nbsp;<b>${fNum}</b>${grandTotalPages > 1 ? ` / ${grandTotalPages}` : ''}${pg.folioH > 1 ? ` (Suite col. ${pg.folioH})` : ''}
@@ -16007,6 +16038,7 @@ function panePiq(el, targetP = P, uiState = null) {
             <aside class="eval-rail" aria-label="Actions du carnet">
               <div class="eval-rail-group">
                 <button type="button" class="eval-rail-btn" id="evBtnNew" title="Créer un nouveau support (vide)"><span class="ic">✨</span><span>Nouveau</span></button>
+                <button type="button" class="eval-rail-btn eval-rail-btn-pv" id="evBtnPreview" title="Voir le carnet — aperçu A4 paysage en plein écran"><span class="ic">👁</span><span>Voir carnet</span></button>
                 <button type="button" class="eval-rail-btn eval-rail-btn-pri" id="evBtnAdd" title="Ajouter ce support / ligne"><span class="ic">➕</span><span>Ajouter</span></button>
                 <button type="button" class="eval-rail-btn eval-rail-btn-ok" id="evBtnSave" ${!activeRow ? 'disabled' : ''} title="Enregistrer les modifications du support sélectionné"><span class="ic">💾</span><span>Modif.</span></button>
                 <button type="button" class="eval-rail-btn" id="evBtnInsert" title="Insérer la ligne courante du formulaire après l'actuelle (une ligne totalement vide si le formulaire est vide)\"><span class="ic">↳</span><span>Insérer</span></button>
@@ -16015,9 +16047,9 @@ function panePiq(el, targetP = P, uiState = null) {
                 <button type="button" class="eval-rail-btn" id="evBtnMove" ${!activeRow ? 'disabled' : ''} title="Déplacer ce support"><span class="ic">↕️</span><span>Déplacer</span></button>
                 <button type="button" class="eval-rail-btn" id="evBtnReplace" title="Remplacer une ligne par une autre"><span class="ic">🔄</span><span>Remplacer</span></button>
                 ${(evalActiveTab === 'bt' || evalActiveTab === 'mt') ? `<button type="button" class="eval-rail-btn eval-rail-btn-hv" id="evBtnQuickGen" title="Génération rapide des articles"><span class="ic">⚡</span><span>Génération Rapide</span></button>` : ''}
+                <button type="button" class="eval-rail-btn eval-rail-btn-pri" id="evBtnOpenBord" title="Voir le Bordereau"><span class="ic">➡️</span><span>Voir Bordereau</span></button>
               </div>
-              <div class="eval-rail-sep"></div>
-              <button type="button" class="eval-rail-btn eval-rail-btn-pv" id="evBtnPreview" title="Voir l'aperçu A4 paysage en plein écran"><span class="ic">👁</span><span>Aperçu</span></button>
+              
               <div class="eval-rail-sep"></div>
               <label class="eval-rail-tgl" title="Calcul automatique des Massifs, Flèche ×1,025 et Pose câbles">
                 <input type="checkbox" id="evModeAuto" ${ev.modeAuto !== false ? 'checked' : ''}> Auto (Massifs &amp; Pose)
@@ -16026,7 +16058,7 @@ function panePiq(el, targetP = P, uiState = null) {
                 <input type="checkbox" id="evAutoSyncBord" ${ev.autoSync !== false ? 'checked' : ''}> Synchro Auto Devis
               </label>
               <button type="button" class="eval-rail-btn eval-rail-btn-ok" id="evBtnSyncNow" title="Mettre à jour le Bordereau maintenant"><span class="ic">⚡</span><span>Mettre à jour Devis</span></button>
-              <button type="button" class="eval-rail-btn eval-rail-btn-pri" id="evBtnOpenBord" title="Voir le Bordereau"><span class="ic">➡️</span><span>Voir Bordereau</span></button>
+              
             </aside>
             <div class="eval-main">
           <div class="ev-guided-bar" id="evGuidedBar">
@@ -16237,7 +16269,7 @@ function panePiq(el, targetP = P, uiState = null) {
       <div class="bar no-print" style="margin-bottom:10px;flex-wrap:wrap;gap:8px">
         <div class="sub" style="margin:0;flex-wrap:wrap">
           <button type="button" class="${piqPreviewMode === 'carnet' ? 'on' : ''}" id="evPrevCarnet">
-            📋 ${uiState ? 'Feuilles de Récolement (A4 Paysage)' : 'Feuilles de Piquetage (A4 Paysage)'}
+            📋 ${uiState ? 'Carnets de Récolement (A4 Paysage)' : 'Carnets de Piquetage (A4 Paysage)'}
           </button>
           <button type="button" class="${piqPreviewMode === 'cumul' ? 'on' : ''}" id="evPrevCumul">
             📊 Synthèse Cumulée Tous Carnets (${ev.carnets.length})
@@ -16268,7 +16300,7 @@ function panePiq(el, targetP = P, uiState = null) {
         <header class="ev-preview-hd">
           <div class="ev-preview-titles">
             <span class="ev-preview-kicker">👁 Aperçu</span>
-            <h3 class="ev-preview-title" id="evPrevModalTitle">${piqPreviewMode === 'cumul' ? 'Synthèse Cumulée Tous Carnets' : (piqPreviewMode === 'devis' ? 'Articles du Devis Cumulés' : (uiState ? 'Feuilles de Récolement (A4 Paysage)' : 'Feuilles de Piquetage (A4 Paysage)'))}</h3>
+            <h3 class="ev-preview-title" id="evPrevModalTitle">${piqPreviewMode === 'cumul' ? 'Synthèse Cumulée Tous Carnets' : (piqPreviewMode === 'devis' ? 'Articles du Devis Cumulés' : (uiState ? 'Carnets de Récolement (A4 Paysage)' : 'Carnets de Piquetage (A4 Paysage)'))}</h3>
           </div>
           <div class="ev-preview-modes" role="tablist" aria-label="Mode d'affichage de l'aperçu">
             <button type="button" class="ev-preview-mode ${piqPreviewMode === 'carnet' ? 'on' : ''}" data-prevmode="carnet">📋 ${uiState ? 'Récolement' : 'Piquetage'} (A4 Paysage)</button>
@@ -16861,6 +16893,10 @@ function panePiq(el, targetP = P, uiState = null) {
     if (!prevBox) return;
     if (piqPreviewMode === 'devis') {
       prevBox.innerHTML = `
+        <div style="text-align:center;margin-bottom:10px">
+          ${typeof LOGO !== 'undefined' && LOGO ? `<img src="${LOGO}" alt="SRM-TTA" style="height:48px;width:auto;object-fit:contain;display:block;margin:0 auto 5px">` : ''}
+          <div style="font-weight:800;font-size:15px">${uiState ? 'Carnet de Récolement' : 'Carnet de Piquetage'} — Articles du Devis Cumulés</div>
+        </div>
         <div class="tw">
           <table>
             <thead>
@@ -16898,6 +16934,7 @@ function panePiq(el, targetP = P, uiState = null) {
       `;
     } else if (piqPreviewMode === 'cumul') {
       prevBox.innerHTML = `
+        <div style="text-align:center">${typeof LOGO !== 'undefined' && LOGO ? `<img src="${LOGO}" alt="SRM-TTA" style="height:48px;width:auto;object-fit:contain;display:block;margin:0 auto">` : ''}</div>
         <div style="display:flex;flex-direction:column;gap:14px">
           <div class="tw">
             <table>
@@ -17001,8 +17038,8 @@ function panePiq(el, targetP = P, uiState = null) {
         ? individualSheets.filter(ex => ex.carnetId === activeCarnet.id)
         : expandedSheets;
       prevBox.innerHTML = sheetsToRender.length
-        ? `<div style="background:#525659;padding:16px;border-radius:10px;overflow-x:auto">${sheetsToRender.map((ex, ix) => renderOfficialCarnetPaperHtml(ex, ix + 1, sheetsToRender.length, true, uiState ? 'FEUILLE DE RÉCOLEMENT' : null)).join('')}</div>`
-        : `<div class="empty" style="background:#f8fafc;border:1.5px dashed #cbd5e1;border-radius:10px;padding:24px">Saisissez votre premier support dans <b>« ${esc(activeCarnet ? activeCarnet.name : 'Carnet 1')} »</b> ci-dessus et cliquez sur <b>« ➕ Ajouter »</b> pour générer automatiquement la ${uiState ? 'Feuille de Récolement' : 'Feuille de Piquetage'} et le Devis cumulé.</div>`;
+        ? `<div style="background:#525659;padding:16px;border-radius:10px;overflow-x:auto">${sheetsToRender.map((ex, ix) => renderOfficialCarnetPaperHtml(ex, ix + 1, sheetsToRender.length, true, uiState ? 'CARNET DE RÉCOLEMENT' : null)).join('')}</div>`
+        : `<div class="empty" style="background:#f8fafc;border:1.5px dashed #cbd5e1;border-radius:10px;padding:24px">Saisissez votre premier support dans <b>« ${esc(activeCarnet ? activeCarnet.name : 'Carnet 1')} »</b> ci-dessus et cliquez sur <b>« ➕ Ajouter »</b> pour générer automatiquement la ${uiState ? 'Carnet de Récolement' : 'Carnet de Piquetage'} et le Devis cumulé.</div>`;
 
       // Surligner la ligne active dans l'aperçu (navigation entre lignes / modification)
       prevBox.querySelectorAll('[data-ev-jump-idx]').forEach(tr => {
@@ -17766,7 +17803,7 @@ function panePiq(el, targetP = P, uiState = null) {
   // ---- Modal d'aperçu plein écran (A4 Paysage) ----
   const previewTitleFor = (pm) => pm === 'cumul'
     ? 'Synthèse Cumulée Tous Carnets'
-    : (pm === 'devis' ? 'Articles du Devis Cumulés' : (uiState ? 'Feuilles de Récolement (A4 Paysage)' : 'Feuilles de Piquetage (A4 Paysage)'));
+    : (pm === 'devis' ? 'Articles du Devis Cumulés' : (uiState ? 'Carnets de Récolement (A4 Paysage)' : 'Carnets de Piquetage (A4 Paysage)'));
 
   const modalEls = () => {
     const m = el.querySelector('#evPreviewModal');

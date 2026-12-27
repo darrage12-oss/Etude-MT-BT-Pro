@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
-  <g stroke="#8fa3ba" stroke-opacity="0.07" fill="none" stroke-linecap="round">
+  <g stroke="#8fa3ba" stroke-opacity="0.26" fill="none" stroke-linecap="round">
     <!-- Lignes caténaires (4 circuits, style photo) -->
     <path d="M-50 140 Q 300 205 610 150" stroke-width="2.2"/>
     <path d="M-50 205 Q 300 265 610 218" stroke-width="1.8"/>
@@ -47,6 +47,14 @@
     <!-- Pylône très lointain -->
     <g stroke-width="1">
       <path d="M20 900 L 22 780 L 18 748 L 24 730 M26 900 L 28 780 L 26 748 L 26 730 M12 730 L 38 730 M14 712 L 36 712"/>
+    </g>
+      <!-- Poste de transformation H61 : deux poteaux, traverse et transformateur -->
+    <g stroke-width="1.6">
+      <path d="M1240 900 L1246 470 M1292 900 L1286 470"/>
+      <path d="M1212 470 L1320 470 M1218 430 L1314 430"/>
+      <path d="M1226 470 L1245 512 M1306 470 L1287 512"/>
+      <rect x="1249" y="522" width="34" height="44" rx="4"/>
+      <path d="M1257 522 v-12 M1275 522 v-12"/>
     </g>
   </g>
 </svg>
